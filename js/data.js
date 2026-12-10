@@ -145,8 +145,27 @@
       ] }
     ],
     projects: [
-      { num: "01", name: "Atlas Design System", desc: "A shared component library and guidelines used across product teams." },
-      { num: "02", name: "Fieldnote Onboarding", desc: "A redesigned first-run experience for the mobile app." }
-    ]
+      { num: "01", name: "Atlas Design System", desc: "A shared component library and guidelines used across product teams.", meta: "Atlas · 2022 to present", tags: ["Design systems", "Tokens", "Docs"], art: "grid" },
+      { num: "02", name: "Fieldnote Onboarding", desc: "A redesigned first-run experience for the mobile app.", meta: "Fieldnote · 2021", tags: ["Mobile", "Research", "Prototyping"], art: "rings" },
+      { num: "03", name: "Accessible Color Tokens", desc: "A contrast-checked palette that made every Atlas theme pass WCAG AA.", meta: "Atlas · 2024", tags: ["Accessibility", "Color"], art: "dots" },
+      { num: "04", name: "Brightside Client Sites", desc: "Responsive marketing sites for a dozen small businesses.", meta: "Brightside Studio · 2018", tags: ["Web", "Brand"], art: "stripes" }
+    ],
+    status: "Open to referrals · Replies within a day",
+    intro: "Product designer at Atlas, leading the core product and its design system. Eleven years of turning tangled, five-team problems into software people understand in seconds.",
+    facts: [
+      { k: "Role", v: "Senior Product Designer" },
+      { k: "Company", v: "Atlas" },
+      { k: "Based in", v: "Seattle, WA" },
+      { k: "Experience", v: "11 years" },
+      { k: "Open to", v: "Senior design roles, remote or Seattle" },
+      { k: "Reply time", v: "Within a day" }
+    ],
+    highlights: [
+      { value: "6", unit: "teams", title: "Build from the Atlas design system", note: "Grew from one team's library to the shared source for every product surface." },
+      { value: "+18", unit: "%", title: "Onboarding completion at Fieldnote", note: "After rebuilding the first-run flow around what testing showed." },
+      { value: "2", unit: "promotions", title: "Designers mentored to senior", note: "Through weekly critique, portfolio reviews and stretch projects." }
+    ],
+    skillCounts: [18, 15, 14, 12, 11, 11, 10, 9, 9, 8, 8, 7, 7, 6, 6, 5, 5, 5, 4, 4, 4, 3, 3, 3, 2],
+    toolCounts: [21, 9, 8, 6, 4]
   };
 })(window.Avintine = window.Avintine || {});

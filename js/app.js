@@ -60,6 +60,7 @@
     var scrollY = window.scrollY;
     document.getElementById("app").innerHTML = shell(rt, rt.view(params));
     document.title = rt.title + " · Avintine";
+    (A.mounts || []).forEach(function (fn) { fn(); });
     var routeKey = location.hash;
     if (A.ui.refocus) {
       var t = u.$(A.ui.refocus); A.ui.refocus = null;
