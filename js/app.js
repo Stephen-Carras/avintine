@@ -23,11 +23,39 @@
     return { key: "none", role: "member", view: function () { return A.notFound("That page does not exist."); }, title: "Not found" };
   }
 
+  /* Theme: one source of truth for the sidebar icon button and the pinned pill button. */
+  var THEME_ICON = {
+    moon: '<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  };
+  function preferred() { return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
   function applyTheme() {
-    var t = S().theme || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    var t = S().theme === "dark" || S().theme === "light" ? S().theme : preferred();
     document.documentElement.setAttribute("data-theme", t);
     return t;
   }
+  function pillInner(t) {
+    var icon = t === "dark" ? "sun" : "moon";
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="' + icon + '">' + THEME_ICON[icon] + "</svg>" +
+      '<span class="theme-label">' + (t === "dark" ? "Light mode" : "Dark mode") + "</span>";
+  }
+  function themePill(t) {
+    return '<div class="theme-row"><button type="button" class="theme-btn" data-act="theme" aria-label="Switch between light and dark theme">' + pillInner(t) + "</button></div>";
+  }
+  function syncToggles(t) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="theme"]'), function (b) {
+      if (b.classList.contains("theme-btn")) { b.innerHTML = pillInner(t); return; }
+      b.innerHTML = u.icon(t === "dark" ? "sun" : "moon", 20);
+      b.setAttribute("aria-label", "Switch to " + (t === "dark" ? "light" : "dark") + " theme");
+    });
+  }
+  A.setTheme = function (t) {
+    var root = document.documentElement, calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!calm) { root.classList.add("theme-anim"); clearTimeout(A.setTheme._t); A.setTheme._t = setTimeout(function () { root.classList.remove("theme-anim"); }, 320); }
+    root.setAttribute("data-theme", t);
+    A.store.set({ theme: t });
+    syncToggles(t);
+  };
 
   function shell(rt, inner) {
     var dark = applyTheme() === "dark", rec = rt.role === "recruiter";
@@ -47,7 +75,7 @@
       '<div class="who">' + u.avatar(who.n, 40) + '<span class="grow"><span style="display:block;font-size:14px;font-weight:600">' + who.n + '</span><span class="muted small" style="display:block">' + who.r + "</span></span>" +
       '<button type="button" class="iconbtn" data-act="theme" aria-label="Switch to ' + (dark ? "light" : "dark") + ' theme">' + u.icon(dark ? "sun" : "moon", 20) + "</button></div>" +
       '<button type="button" class="linkbtn" data-act="reset">Reset demo data</button></aside>' +
-      '<main id="main" tabindex="-1">' + inner + "</main></div>";
+      '<main id="main" tabindex="-1">' + themePill(dark ? "dark" : "light") + inner + "</main></div>";
   }
 
   function sig(el) { return el && el.dataset ? ["act", "k", "v", "id"].map(function (k) { return el.dataset[k] || ""; }).join("|") : ""; }
@@ -92,7 +120,7 @@
   });
   window.addEventListener("hashchange", A.render);
 
-  A.actions.theme = function () { A.store.set({ theme: document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark" }); A.render(); };
+  A.actions.theme = function () { A.setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); };
   A.actions.reset = function () {
     A.store.reset(); A.ui.refer = null; A.ui.notice = null; A.ui.jobs.q = ""; A.ui.jobs.mode = "All"; A.ui.jobs.dept = "All"; A.ui.jobs.bonus = false; A.ui.jobs.saved = false;
     A.ui.my.stage = "All"; A.ui.rr.stage = "All"; A.ui.rr.sel = null; A.ui.rb.status = "All"; A.ui.rb.q = "";
