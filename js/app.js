@@ -23,60 +23,62 @@
     return { key: "none", role: "member", view: function () { return A.notFound("That page does not exist."); }, title: "Not found" };
   }
 
-  /* Theme: one source of truth for the sidebar icon button and the pinned pill button. */
-  var THEME_ICON = {
-    moon: '<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
-  };
+  /* Theme: one implementation, driven by the pill's icon button. */
   function preferred() { return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
   function applyTheme() {
     var t = S().theme === "dark" || S().theme === "light" ? S().theme : preferred();
     document.documentElement.setAttribute("data-theme", t);
     return t;
   }
-  function pillInner(t) {
-    var icon = t === "dark" ? "sun" : "moon";
-    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="' + icon + '">' + THEME_ICON[icon] + "</svg>" +
-      '<span class="theme-label">' + (t === "dark" ? "Light mode" : "Dark mode") + "</span>";
-  }
-  function themePill(t) {
-    return '<div class="theme-row"><button type="button" class="theme-btn" data-act="theme" aria-label="Switch between light and dark theme">' + pillInner(t) + "</button></div>";
-  }
-  function syncToggles(t) {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-act="theme"]'), function (b) {
-      if (b.classList.contains("theme-btn")) { b.innerHTML = pillInner(t); return; }
-      b.innerHTML = u.icon(t === "dark" ? "sun" : "moon", 20);
-      b.setAttribute("aria-label", "Switch to " + (t === "dark" ? "light" : "dark") + " theme");
-    });
-  }
   A.setTheme = function (t) {
     var root = document.documentElement, calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!calm) { root.classList.add("theme-anim"); clearTimeout(A.setTheme._t); A.setTheme._t = setTimeout(function () { root.classList.remove("theme-anim"); }, 320); }
     root.setAttribute("data-theme", t);
     A.store.set({ theme: t });
-    syncToggles(t);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="theme"]'), function (b) { b.innerHTML = A.svg(t === "dark" ? "sun" : "moon", 20); });
   };
 
+  var LOGO = '<svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><path d="M17 48 L32 15 L47 48" fill="none" stroke="var(--onaccent)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="38" r="4.6" fill="var(--onaccent)"/></svg>';
+
+  /* Floating pill: logo, Member/Recruiter switch, three icon links, people search, theme, avatar. */
   function shell(rt, inner) {
     var dark = applyTheme() === "dark", rec = rt.role === "recruiter";
     var newN = A.store.referrals().filter(function (r) { return r.stage === "New" && A.store.job(r.jobId) && A.store.job(r.jobId).company === A.RECRUITER_COMPANY; }).length;
     var activeN = A.store.myReferrals().filter(function (r) { return r.stage !== "Hired" && r.stage !== "Declined"; }).length;
     var items = rec
-      ? [["board", "#/recruiter", "Job board", 0], ["rrefs", "#/recruiter/referrals", "Referrals", newN], ["post", "#/recruiter/post", "Post a job", 0]]
-      : [["jobs", "#/jobs", "Jobs", 0], ["referrals", "#/referrals", "My referrals", activeN], ["profile", "#/profile", "Profile", 0]];
-    var nav = items.map(function (i) {
-      return '<a href="' + i[1] + '"' + (i[0] === rt.key ? ' aria-current="page"' : "") + "><span class=\"grow\">" + i[2] + "</span>" + (i[3] ? '<span class="badge num" aria-label="' + i[3] + ' pending">' + i[3] + "</span>" : "") + "</a>";
+      ? [["board", "#/recruiter", "Job board", "briefcase", 0], ["rrefs", "#/recruiter/referrals", "Referrals", "share", newN], ["post", "#/recruiter/post", "Post a job", "plus", 0]]
+      : [["jobs", "#/jobs", "Jobs", "briefcase", 0], ["referrals", "#/referrals", "My referrals", "share", activeN], ["profile", "#/profile", "Profile", "user", 0]];
+    var links = items.map(function (i) {
+      return '<a class="ib" href="' + i[1] + '" data-tip="' + i[2] + '" aria-label="' + i[2] + (i[4] ? ", " + i[4] + " pending" : "") + '"' + (i[0] === rt.key ? ' aria-current="page"' : "") + ">" + A.svg(i[3], 20) +
+        (i[4] ? '<span class="ib-badge num" aria-hidden="true">' + i[4] + "</span>" : "") + "</a>";
     }).join("");
-    var who = rec ? { n: "Sam Ortiz", r: "Recruiter · Northwind" } : { n: "Jordan Lee", r: "Member" };
-    return '<div class="shell"><aside class="side">' +
-      '<a class="logo" href="#/"><span class="logo-mark"><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><path d="M17 48 L32 15 L47 48" fill="none" stroke="var(--onaccent)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="38" r="4.6" fill="var(--onaccent)"/></svg></span>Avintine</a>' +
-      '<div class="seg" role="group" aria-label="Viewing as"><a href="#/jobs"' + (!rec ? ' aria-current="true"' : "") + '>Member</a><a href="#/recruiter"' + (rec ? ' aria-current="true"' : "") + ">Recruiter</a></div>" +
-      '<nav class="nav" aria-label="Main">' + nav + "</nav>" +
-      '<div class="who">' + u.avatar(who.n, 40) + '<span class="grow"><span style="display:block;font-size:14px;font-weight:600">' + who.n + '</span><span class="muted small" style="display:block">' + who.r + "</span></span>" +
-      '<button type="button" class="iconbtn" data-act="theme" aria-label="Switch to ' + (dark ? "light" : "dark") + ' theme">' + u.icon(dark ? "sun" : "moon", 20) + "</button></div>" +
-      '<button type="button" class="linkbtn" data-act="reset">Reset demo data</button></aside>' +
-      '<main id="main" tabindex="-1">' + themePill(dark ? "dark" : "light") + inner + "</main></div>";
+    var seg = '<div class="pseg" role="group" aria-label="Viewing as">' +
+      '<a href="#/jobs"' + (!rec ? ' aria-current="true"' : "") + ">" + A.svg("user", 18) + '<span class="pseg-l">Member</span></a>' +
+      '<a href="#/recruiter"' + (rec ? ' aria-current="true"' : "") + ">" + A.svg("users", 18) + '<span class="pseg-l">Recruiter</span></a></div>';
+    var me = rec ? "Sam Ortiz" : "Jordan Lee";
+    var header = '<div class="pillwrap"><header class="topbar" id="pill">' +
+      '<a class="brand" href="#/jobs" aria-label="Avintine, home">' + LOGO + '<span class="wm">Avintine</span></a>' +
+      seg + '<nav class="pnav" aria-label="Main">' + links + "</nav>" + A.search.html() +
+      '<button type="button" class="ib" data-act="theme" data-tip="Theme" aria-label="Switch between light and dark theme">' + A.svg(dark ? "sun" : "moon", 20) + "</button>" +
+      '<span class="me" role="img" aria-label="' + me + ', online">' + u.ini(me) + '<i class="me-dot"></i></span>' +
+      "</header></div>";
+    var bottom = '<nav class="botnav" aria-label="Main, bottom">' + links + '<span class="bot-sep" aria-hidden="true"></span>' +
+      '<a class="ib" href="' + (rec ? "#/jobs" : "#/recruiter") + '" data-tip="' + (rec ? "Member view" : "Recruiter view") + '" aria-label="Switch to ' + (rec ? "Member" : "Recruiter") + ' view">' + A.svg(rec ? "user" : "users", 20) + "</a></nav>";
+    var foot = '<footer class="pfoot"><button type="button" class="linkbtn" data-act="reset">Reset demo data</button></footer>';
+    return A.search.backdrop() + header + '<main id="main" tabindex="-1">' + inner + foot + "</main>" + bottom;
   }
+
+  /* Condense the pill while scrolling down; relax it back at the top. */
+  var lastY = 0;
+  function condense() {
+    var p = document.getElementById("pill"); if (!p) return;
+    var y = window.scrollY;
+    if (y < 24) p.classList.remove("condensed");
+    else if (y > lastY + 4) p.classList.add("condensed");
+    lastY = y;
+  }
+  window.addEventListener("scroll", condense, { passive: true });
+  (A.mounts = A.mounts || []).push(function () { lastY = window.scrollY; var p = document.getElementById("pill"); if (p && lastY >= 24) p.classList.add("condensed"); });
 
   function sig(el) { return el && el.dataset ? ["act", "k", "v", "id"].map(function (k) { return el.dataset[k] || ""; }).join("|") : ""; }
 
@@ -88,7 +90,6 @@
     var scrollY = window.scrollY;
     document.getElementById("app").innerHTML = shell(rt, rt.view(params));
     document.title = rt.title + " · Avintine";
-    (A.mounts || []).forEach(function (fn) { fn(); });
     var routeKey = location.hash;
     if (A.ui.refocus) {
       var t = u.$(A.ui.refocus); A.ui.refocus = null;
@@ -104,6 +105,7 @@
       if (el) el.focus({ preventScroll: true });
     }
     lastKey = routeKey;
+    (A.mounts || []).forEach(function (fn) { fn(); });
   };
 
   document.addEventListener("click", function (e) {

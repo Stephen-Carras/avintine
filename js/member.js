@@ -218,7 +218,7 @@
       '<p style="margin-top:10px;font-size:17px">' + esc(c) + "'s vouch is on its way to the " + esc(job.company) + " hiring team.</p>" +
       '<ul class="bullets"><li>The recruiter reviews it, usually within a few days.</li><li>You can follow every stage in My referrals.</li>' + (job.bonus ? "<li>Your " + u.money(job.bonus) + " bonus is paid if they are hired.</li>" : "") + "</ul>" +
       '<div class="row-flex" style="margin-top:28px"><a class="btn pri" href="#/referrals">View My referrals</a><button type="button" class="btn gho" data-act="rmore">Refer someone else</button><a class="btn gho" href="#/jobs">Back to roles</a></div>' +
-      (mineCo ? '<p class="hint" style="margin-top:20px">Demo tip: switch to Recruiter in the sidebar to see this referral arrive on the other side.</p>' : "") + "</div>";
+      (mineCo ? '<p class="hint" style="margin-top:20px">Demo tip: switch to Recruiter in the top bar to see this referral arrive on the other side.</p>' : "") + "</div>";
   }
 
   A.actions.rmode = function (el) { A.ui.refer.mode = el.dataset.v; A.render(); };

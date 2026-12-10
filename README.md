@@ -6,7 +6,11 @@ This repo is a **static front-end demo with mock data**. There is no backend, no
 
 ## What you can do
 
-Switch between **Member** and **Recruiter** in the sidebar. Switch between light and dark with the **Dark mode / Light mode** button pinned to the top right of every page (the moon or sun in the sidebar does the same thing). Both sides share one set of data, so what one does shows up for the other.
+Everything is reached from the **floating pill** pinned to the top of every page: the Member / Recruiter switch, three icon links for the current side, **people search**, the light/dark toggle (moon or sun) and your avatar. The pill condenses as you scroll down and relaxes at the top. Below 720px wide it keeps only the logo, a search icon, the theme toggle and the avatar, and the icon links (plus the Member / Recruiter switch) move to a second small pill at the bottom of the screen. Both sides share one set of data, so what one does shows up for the other.
+
+### People search
+
+Search the same 52 people that appear on the network map. Press **/** or **Cmd/Ctrl+K** from anywhere, or click the field. With an empty field you see five suggested mutual connections; type to filter by name, role, company, region or city (names that start with your text rank first). Use the arrow keys and Enter, or click. Choosing someone opens the profile, scrolls to the network map and selects their dot, with their label, path and details. Escape clears and closes; clicking outside closes.
 
 **As a member (Jordan Lee)**
 - Browse and filter open roles, save the ones you like, and see which people you know work at each company.
@@ -60,11 +64,13 @@ Deploy to GitHub Pages: push to `main`, then in the repo go to **Settings > Page
 | `css/profile.css` | Profile and network map styles |
 | `qa/smoke.py` | Playwright smoke test |
 | `js/recruiter.js` | Recruiter job board, referrals inbox, post a job |
-| `js/app.js` | Shell, hash router, theme and event handling |
+| `js/app.js` | Floating pill, hash router, theme and event handling |
+| `js/search.js` | People search in the pill |
+| `js/icons.js` | The one set of line icons |
 
 ### Network data model
 
-Each person in `js/data/network.js` has `id`, `name`, `role`, `company`, `city` and `rel`: `b` (mutual), `j` (knows Jordan) or `y` (in your network). Industry comes from the company and region from the city, through the `companies` and `cities` maps. Hub lines follow `rel`: `b` connects to both hubs, `j` to Jordan, `y` to you.
+People search and the network map read the same file, so there is one list of people. Each person in `js/data/network.js` has `id`, `name`, `role`, `company`, `city` and `rel`: `b` (mutual), `j` (knows Jordan) or `y` (in your network). Industry comes from the company and region from the city, through the `companies` and `cities` maps. Hub lines follow `rel`: `b` connects to both hubs, `j` to Jordan, `y` to you.
 
 The layout is a small force simulation per view: pull toward a target spot, push apart from neighbours and the hubs, and in the Web view a spring between colleagues. It uses a seeded random generator instead of `Math.random`, so the same view always lands in the same place, and each view is computed once and cached. Positions are stored in a fixed 912 by 600 coordinate space and rendered as percentages, so the map scales to any width. Labels are clamped and flipped so nothing leaves the map.
 
@@ -81,7 +87,11 @@ The smoke test opens the site from `file://` in Chrome with [Playwright](https:/
 - each View and Show tab changes the map, and filters to the right people
 - selecting a dot shows the name, company and city and highlights a path
 - nothing in the map extends outside it at 1440, 1100 and 900px wide, in every view
-- the light/dark button is on every page, flips the theme, swaps its icon and label, works from the keyboard, stays in sync with the sidebar toggle, survives a reload and stays pinned while scrolling
+- there is no sidebar, and the pill is on every page and stays pinned while scrolling
+- Member / Recruiter switching changes the active segment and the icon links, and the active link is marked
+- people search: "/" and Ctrl+K focus it, suggestions, "atl" finds the Atlas people, arrow keys, Enter opens that person on the network map, the empty state, and Escape and outside click close it
+- the theme toggle in the pill flips and persists, and it is the only theme button
+- no horizontal scroll and no overlap between the pill (or the bottom pill) and the page at 1440, 1100, 900 and 600px, plus the small-screen pill layout and the condense-on-scroll behavior
 - the other pages still render
 
 Playwright is only for testing. The site itself has no dependencies.
@@ -101,8 +111,8 @@ Logo files (SVG and PNG, light and dark) live in `assets/logo/`. The mark is two
 ## Notes
 
 - **Everything is invented.** People, companies, quotes, salaries and bonus terms are sample data.
-- **Theme:** your light or dark choice is saved in `localStorage` under `avintine:v1`, key `theme`. With nothing saved, the site follows your system setting. A small script in `<head>` applies the theme before the page paints, so it never flashes the wrong colors.
-- **State lives in your browser.** Use **Reset demo data** in the sidebar to start over.
+- **Theme:** the moon or sun in the pill switches themes. Your choice is saved in `localStorage` under `avintine:v1`, key `theme`. With nothing saved, the site follows your system setting. A small script in `<head>` applies the theme before the page paints, so it never flashes the wrong colors.
+- **State lives in your browser.** Use **Reset demo data** at the bottom of any page to start over.
 - **Accessibility:** real buttons and links (every dot in the network map is a labelled button), labelled inputs, 44px touch targets, visible focus, a skip link, live regions for confirmations, and reduced-motion support.
 - **Not in the demo:** sign-in, real messaging, email invitations and payments. Those need a backend.
 
