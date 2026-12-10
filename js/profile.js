@@ -4,7 +4,7 @@
   var PR = A.ui.profile = { showAll: false, tab: "connections", allConn: false };
 
   var SECTIONS = [
-    ["vouches", "Vouches"], ["highlights", "Highlights"], ["about", "About"], ["map", "Network map"], ["expertise", "Expertise"],
+    ["vouches", "Vouches"], ["highlights", "Highlights"], ["about", "About"], ["map", "Network map", "Map"], ["expertise", "Expertise"],
     ["experience", "Experience"], ["projects", "Projects"], ["network", "Network"], ["contact", "Contact"]
   ];
 
@@ -33,7 +33,7 @@
     }).join("") + "</ul>";
 
     var jump = '<nav class="jump" aria-label="Profile sections">' + SECTIONS.map(function (s, i) {
-      return '<button type="button" class="jp" data-act="jump" data-v="' + s[0] + '"><span class="n">' + String(i + 1).padStart(2, "0") + "</span>" + esc(s[1]) + "</button>";
+      return '<button type="button" class="jp" data-act="jump" data-v="' + s[0] + '"><span class="n">' + String(i + 1).padStart(2, "0") + "</span>" + esc(s[2] || s[1]) + "</button>";
     }).join("") + "</nav>";
 
     var vouches = sec("vouches", "People who vouch for " + first,
@@ -113,6 +113,16 @@
     var note = '<p class="footnote">This is the public view of your profile. In the network map, “You” stands for a visitor. Vouch and Message are previews of what visitors see. Every person and quote here is invented sample data.</p>';
     return '<div class="pf">' + hero + signal + jump + vouches + highlights + about + map + expertise + experience + projects + network + contact + note + "</div>";
   };
+
+  /* Fade the right edge of the section pills while more pills are scrolled out of view. */
+  function pillFade() {
+    var j = document.querySelector(".jump"); if (!j) return;
+    j.classList.toggle("more", j.scrollWidth > j.clientWidth + 1);
+    j.classList.toggle("end", j.scrollLeft + j.clientWidth >= j.scrollWidth - 2);
+    if (!j.dataset.bound) { j.dataset.bound = "1"; j.addEventListener("scroll", pillFade, { passive: true }); }
+  }
+  (A.mounts = A.mounts || []).push(pillFade);
+  window.addEventListener("resize", pillFade);
 
   A.actions.jump = function (el) {
     var t = document.getElementById("s-" + el.dataset.v); if (!t) return;

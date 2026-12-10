@@ -50,7 +50,7 @@
       arc(J, hubs.owner, 113, 247);
       arc(Y, hubs.you, -67, 67);
     } else {
-      hubs = { you: [52, 300], owner: [860, 300] };
+      hubs = { you: [60, 300], owner: [846, 300] };
       var names = groupNames(view), n = names.length;
       var cols = n <= 6 ? 3 : 4, rows = Math.ceil(n / cols);
       var x0 = 140, x1 = 772, y0 = 76, y1 = 566, cw = (x1 - x0) / cols, ch = (y1 - y0) / rows;
