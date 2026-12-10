@@ -260,6 +260,13 @@
   }
   Net.place = place;
 
+  /* Select a person from outside the map (people search). Widens the Show filter if they are filtered out. */
+  Net.select = function (id) {
+    var p = byId[id], s = st(); if (!p) return;
+    var patch = { sel: id }; if (!inScope(s.show, p)) patch.show = "all";
+    save(patch); apply();
+  };
+
   Net.mount = function () {
     var stage = document.getElementById("netStage"); if (!stage) return;
     apply();
