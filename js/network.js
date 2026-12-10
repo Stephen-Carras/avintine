@@ -1,293 +1,181 @@
-/* Network map: a live web of who knows whom, with a deterministic force layout per view.
-   All positions live in stage units (912 x 600) and render as percentages, so the stage scales without clipping. */
+/* Network web: a map of people, how they connect, and how you reach them.
+   Sample data only. Updates happen in place so dots glide between layouts. */
 (function (A) {
-  var u = A.u, esc = u.esc, N = A.network;
-  var W = 912, H = 600, PAD = 30;
-  var VIEWS = [["web", "Web"], ["industry", "Industry"], ["company", "Company"], ["region", "Region"]];
-  var SHOWS = [["all", "All"], ["owner", N.owner.short + "'s"], ["yours", "Yours"], ["mutual", "Mutual"]];
-  var REL = { b: "Mutual connection", j: "Knows " + N.owner.short, y: "In your network" };
-  var byId = {};
-  N.people.forEach(function (p) { byId[p.id] = p; });
+  var esc = A.u.esc;
+  if (!A.network) throw new Error('network data missing');
+  var W = 912, H = 600;
 
-  var Net = A.net = {};
-  var cache = {}, ro = null;
+  var NET = A.network.people.map(function (p) {
+    return { id: p.id, name: p.name, role: p.role, company: p.company, region: p.region, city: p.city, f: p.rel, industry: p.industry || A.network.companies[p.company], initials: p.name.split(" ").map(function (w) { return w[0]; }).slice(0, 2).join("") };
+  });
+  var byId = {}; NET.forEach(function (p) { byId[p.id] = p; });
+  var nJ = NET.filter(function (p) { return p.f === "j" || p.f === "b"; }).length;
+  var nY = NET.filter(function (p) { return p.f === "y" || p.f === "b"; }).length;
+  var nB = NET.filter(function (p) { return p.f === "b"; }).length;
 
-  function st() { return Object.assign({ view: "web", show: "all", sel: "maya" }, A.store.state.net || {}); }
-  function save(patch) { A.store.set({ net: Object.assign(st(), patch) }); }
+  var st = { gby: "web", scope: "all", sel: "maya" };
+  var lay = {};
+  var px = function (x) { return (x / W * 100).toFixed(3) + "%"; };
+  var py = function (y) { return (y / H * 100).toFixed(3) + "%"; };
+  var isLit = function (f) { var s = st.scope; return s === "all" || (s === "jordan" && (f === "j" || f === "b")) || (s === "you" && (f === "y" || f === "b")) || (s === "mutual" && f === "b"); };
+  var cid = function (x, y) { return "c:" + [x, y].sort().join(":"); };
+  var fn = function (p) { return p.name.split(" ")[0]; };
 
-  /* ---------- deterministic layout ---------- */
-  function seeded(seed) {
-    return function () {
-      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
-      var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function groupOf(view, p) { return view === "industry" ? p.industry : view === "company" ? p.company : p.region; }
-  function groupNames(view) {
-    var all = view === "industry" ? N.industries : view === "company" ? Object.keys(N.companies) : N.regions;
-    return all.filter(function (g) { return N.people.some(function (p) { return groupOf(view, p) === g; }); });
-  }
-  var byCompany = function (a, b) { return a.company.localeCompare(b.company) || a.name.localeCompare(b.name); };
-
-  function targets(view) {
-    var T = {}, hubs, clusters = [];
-    if (view === "web") {
-      hubs = { you: [96, 300], owner: [816, 300] };
-      var B = N.people.filter(function (p) { return p.rel === "b"; }).sort(byCompany);
-      var J = N.people.filter(function (p) { return p.rel === "j"; }).sort(byCompany);
-      var Y = N.people.filter(function (p) { return p.rel === "y"; }).sort(byCompany);
-      B.forEach(function (p, i) { T[p.id] = [456 + (i % 2 ? 36 : -36), 70 + i * (460 / (B.length - 1))]; });
-      var arc = function (list, hub, from, to) {
-        list.forEach(function (p, i) {
-          var a = (from + (to - from) * (i / (list.length - 1))) * Math.PI / 180, r = i % 2 ? 268 : 172;
-          T[p.id] = [hub[0] + r * Math.cos(a), hub[1] + r * Math.sin(a)];
-        });
-      };
-      arc(J, hubs.owner, 113, 247);
-      arc(Y, hubs.you, -67, 67);
-    } else {
-      hubs = { you: [60, 300], owner: [846, 300] };
-      var names = groupNames(view), n = names.length;
-      var cols = n <= 6 ? 3 : 4, rows = Math.ceil(n / cols);
-      var x0 = 140, x1 = 772, y0 = 76, y1 = 566, cw = (x1 - x0) / cols, ch = (y1 - y0) / rows;
-      names.forEach(function (g, gi) {
-        var r = Math.floor(gi / cols), inRow = r === rows - 1 ? n - r * cols : cols;
-        var cx = x0 + cw * (gi % cols) + cw / 2 + (cols - inRow) * cw / 2, cy = y0 + ch * r + ch / 2;
-        var members = N.people.filter(function (p) { return groupOf(view, p) === g; }).sort(byCompany);
-        members.forEach(function (p, k) {
-          var rad = 15 * Math.sqrt(k + 0.4), a = k * 2.39996 + gi;
-          T[p.id] = [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
-        });
-        clusters.push({ name: g, w: cw, ids: members.map(function (p) { return p.id; }) });
-      });
-    }
-    return { T: T, hubs: hubs, clusters: clusters };
-  }
-
-  function simulate(view) {
-    if (cache[view]) return cache[view];
-    var t = targets(view), rnd = seeded(hash(view)), ids = N.people.map(function (p) { return p.id; });
-    var pos = {}, R = view === "web" ? 27 : 23, HUBR = 64, SPRING = 44;
-    ids.forEach(function (id) { pos[id] = [t.T[id][0] + (rnd() - 0.5) * 12, t.T[id][1] + (rnd() - 0.5) * 12]; });
-    var hubList = [t.hubs.you, t.hubs.owner];
-    for (var it = 0; it < 300; it++) {
-      var F = {};
-      ids.forEach(function (id) { var p = pos[id], q = t.T[id]; F[id] = [(q[0] - p[0]) * 0.05, (q[1] - p[1]) * 0.05]; });
-      for (var i = 0; i < ids.length; i++) {
-        for (var j = i + 1; j < ids.length; j++) {
-          var a = pos[ids[i]], b = pos[ids[j]], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-          var fa = F[ids[i]], fb = F[ids[j]];
-          if (d < R) { var push = (R - d) / d * 0.25; fa[0] -= dx * push; fa[1] -= dy * push; fb[0] += dx * push; fb[1] += dy * push; }
-          if (view === "web" && byId[ids[i]].company === byId[ids[j]].company && d > SPRING) {
-            var pull = (d - SPRING) / d * 0.004; fa[0] += dx * pull; fa[1] += dy * pull; fb[0] -= dx * pull; fb[1] -= dy * pull;
-          }
+  function layout(gby) {
+    if (lay[gby]) return lay[gby];
+    var rnd = function (i) { var x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    var web = gby === "web";
+    var hubs0 = { you: [web ? 62 : W / 2 - 46, H / 2], jordan: [web ? W - 62 : W / 2 + 46, H / 2] };
+    var gm = {};
+    NET.forEach(function (p) { var k = web ? "all" : p[gby]; (gm[k] = gm[k] || []).push(p); });
+    var keys = Object.keys(gm).sort(function (x, y) { return gm[y].length - gm[x].length || x.localeCompare(y); });
+    var cen = {};
+    if (!web) keys.forEach(function (k, i) { var an = -Math.PI / 2 + (2 * Math.PI * i) / keys.length; cen[k] = [W / 2 + Math.cos(an) * W * 0.375, H / 2 + Math.sin(an) * H * 0.355]; });
+    var tgt = function (p) { return web ? [p.f === "y" ? 200 : (p.f === "b" ? W / 2 : W - 200), H / 2 + 14] : cen[p[gby]]; };
+    var Q = NET.map(function (p, i) { var g = tgt(p); return { id: p.id, co: p.company, x: g[0] + (rnd(i) - 0.5) * 90, y: g[1] + (rnd(i + 99) - 0.5) * 90, vx: 0, vy: 0, tx: g[0], ty: g[1] }; });
+    var mates = [], i, j;
+    for (i = 0; i < Q.length; i++) for (j = i + 1; j < Q.length; j++) if (Q[i].co === Q[j].co) mates.push([Q[i], Q[j]]);
+    var kT = web ? 0.016 : 0.03;
+    for (var it = 0; it < 280; it++) {
+      Q.forEach(function (q) { q.fx = (q.tx - q.x) * kT; q.fy = (q.ty - q.y) * kT; });
+      for (i = 0; i < Q.length; i++) {
+        for (j = i + 1; j < Q.length; j++) {
+          var dx = Q[i].x - Q[j].x, dy = Q[i].y - Q[j].y, d2 = dx * dx + dy * dy + 0.5, d = Math.sqrt(d2), f = (web ? 6500 : 2300) / (d2 + 60);
+          Q[i].fx += (dx / d) * f; Q[i].fy += (dy / d) * f; Q[j].fx -= (dx / d) * f; Q[j].fy -= (dy / d) * f;
         }
-      }
-      ids.forEach(function (id) {
-        var p = pos[id], f = F[id];
-        hubList.forEach(function (h) {
-          var dx = p[0] - h[0], dy = p[1] - h[1], d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-          if (d < HUBR) { var k = (HUBR - d) / d * 0.3; f[0] += dx * k; f[1] += dy * k; }
+        [hubs0.you, hubs0.jordan].forEach(function (h) {
+          var hx = Q[i].x - h[0], hy = Q[i].y - h[1], hd = Math.sqrt(hx * hx + hy * hy) + 0.5;
+          if (hd < 90) { var hf = (90 - hd) * 0.06; Q[i].fx += (hx / hd) * hf; Q[i].fy += (hy / hd) * hf; }
         });
-        p[0] = clamp(p[0] + f[0], PAD, W - PAD);
-        p[1] = clamp(p[1] + f[1], PAD + 6, H - PAD);
+      }
+      mates.forEach(function (m) {
+        var a = m[0], b = m[1], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) + 0.5, f = (d - 40) * (web ? 0.014 : 0.006);
+        a.fx += (dx / d) * f; a.fy += (dy / d) * f; b.fx -= (dx / d) * f; b.fy -= (dy / d) * f;
       });
+      Q.forEach(function (q) { q.vx = (q.vx + q.fx) * 0.8; q.vy = (q.vy + q.fy) * 0.8; q.x = Math.min(W - 34, Math.max(34, q.x + q.vx)); q.y = Math.min(H - 34, Math.max(64, q.y + q.vy)); });
     }
-    var clusters = t.clusters.map(function (c) {
-      var xs = c.ids.map(function (id) { return pos[id][0]; }), ys = c.ids.map(function (id) { return pos[id][1]; });
-      return { name: c.name, w: c.w, ids: c.ids, x: xs.reduce(function (s, v) { return s + v; }, 0) / xs.length, y: Math.min.apply(null, ys) - 20 };
-    });
-    cache[view] = { pos: pos, hubs: t.hubs, clusters: clusters };
-    return cache[view];
+    var pos = {};
+    Q.forEach(function (q) { pos[q.id] = [Math.round(q.x), Math.round(q.y)]; });
+    var labels = web
+      ? [["Your network · " + (nY - nB), 200], ["Mutual · " + nB, W / 2], ["Jordan's network · " + (nJ - nB), W - 200]].map(function (a) { return { text: a[0], x: a[1], y: 30 }; })
+      : keys.map(function (k) {
+        var m = gm[k], cx = m.reduce(function (n, p) { return n + pos[p.id][0]; }, 0) / m.length;
+        var top = Math.min.apply(null, m.map(function (p) { return pos[p.id][1]; }));
+        return { text: k + " · " + m.length, x: Math.round(cx), y: Math.max(26, top - 20) };
+      });
+    lay[gby] = { pos: pos, hubs: hubs0, labels: labels };
+    return lay[gby];
   }
-  Net.layout = simulate;
 
-  /* ---------- graph ---------- */
-  var EDGES = [];
-  N.people.forEach(function (p) {
-    if (p.rel !== "j") EDGES.push({ id: "y:" + p.id, a: "you", b: p.id, kind: "hub" });
-    if (p.rel !== "y") EDGES.push({ id: "o:" + p.id, a: "owner", b: p.id, kind: "hub" });
-  });
-  N.people.forEach(function (p, i) {
-    N.people.slice(i + 1).forEach(function (q) {
-      if (p.company === q.company) EDGES.push({ id: colId(p.id, q.id), a: p.id, b: q.id, kind: "col" });
-    });
-  });
-  EDGES.push({ id: "link", a: "you", b: "owner", kind: "link" });
-  function colId(a, b) { return "c:" + [a, b].sort().join("|"); }
-
-  function inScope(show, p) {
-    if (!p) return true;
-    return show === "all" || (show === "owner" && p.rel !== "y") || (show === "yours" && p.rel !== "j") || (show === "mutual" && p.rel === "b");
-  }
-  function counts() {
-    var c = { all: 0, owner: 0, yours: 0, mutual: 0 };
-    N.people.forEach(function (p) { SHOWS.forEach(function (s) { if (inScope(s[0], p)) c[s[0]]++; }); });
-    return c;
-  }
-  function mutualAt(p) { return N.people.filter(function (q) { return q.rel === "b" && q.company === p.company && q.id !== p.id; })[0]; }
-  function first(n) { return n.split(" ")[0]; }
-
-  function path(p) {
-    var O = N.owner.short, m;
-    if (!p) return null;
-    if (p.rel === "b") return { nodes: ["you", p.id, "owner"], edges: ["y:" + p.id, "o:" + p.id], steps: ["You", first(p.name), O],
-      note: first(p.name) + " knows you both, so you can reach " + O + " in one step." };
-    if (p.rel === "j") {
-      m = mutualAt(p);
-      if (m) return { nodes: ["you", m.id, p.id], edges: ["y:" + m.id, colId(m.id, p.id)], steps: ["You", first(m.name), first(p.name)],
-        note: first(m.name) + " knows you and works with " + first(p.name) + " at " + p.company + ", so " + first(m.name) + " is the warmest intro." };
-      return { nodes: ["you", "owner", p.id], edges: ["link", "o:" + p.id], steps: ["You", O, first(p.name)],
-        note: "Nobody you know works at " + p.company + ", so " + O + " is your route to " + first(p.name) + "." };
+  function compute() {
+    var L = layout(st.gby), selP = byId[st.sel] || NET[0];
+    var mates = NET.filter(function (q) { return q.company === selP.company && q.id !== selP.id; });
+    var mutMate = mates.filter(function (q) { return q.f === "b"; })[0];
+    var bold = {}, path = [], pathNote = "";
+    if (selP.f === "b") { bold["y:" + selP.id] = bold["j:" + selP.id] = 1; path = ["You", fn(selP), "Jordan"]; pathNote = "You both know " + fn(selP) + " directly"; }
+    else if (selP.f === "j") {
+      bold["j:" + selP.id] = 1;
+      if (mutMate) { bold["y:" + mutMate.id] = 1; bold[cid(selP.id, mutMate.id)] = 1; path = ["You", fn(mutMate), fn(selP)]; pathNote = fn(mutMate) + " works at " + selP.company + " too"; }
+      else { bold.yj = 1; path = ["You", "Jordan", fn(selP)]; pathNote = "Second degree, through Jordan"; }
+    } else {
+      bold["y:" + selP.id] = 1;
+      if (mutMate) { bold["j:" + mutMate.id] = 1; bold[cid(selP.id, mutMate.id)] = 1; path = ["Jordan", fn(mutMate), fn(selP)]; pathNote = fn(mutMate) + " knows Jordan and works at " + selP.company; }
+      else { bold.yj = 1; path = ["Jordan", "You", fn(selP)]; pathNote = "Second degree for Jordan, through you"; }
     }
-    m = mutualAt(p);
-    if (m) return { nodes: ["owner", m.id, p.id, "you"], edges: ["o:" + m.id, colId(m.id, p.id), "y:" + p.id], steps: [O, first(m.name), first(p.name)],
-      note: "You know " + first(p.name) + " directly. " + O + " can reach them through " + first(m.name) + " at " + p.company + "." };
-    return { nodes: ["owner", "you", p.id], edges: ["link", "y:" + p.id], steps: [O, "You", first(p.name)],
-      note: "You know " + first(p.name) + " directly and you are " + O + "'s only route to them." };
-  }
-  Net.path = function (id) { return path(byId[id]); };
-
-  /* ---------- markup ---------- */
-  function pct(v, of) { return (v / of * 100).toFixed(3) + "%"; }
-  function ptOf(L, id) { return id === "you" ? L.hubs.you : id === "owner" ? L.hubs.owner : L.pos[id]; }
-  function edgeStyle(p1, p2) {
-    if (p1[0] > p2[0]) { var t = p1; p1 = p2; p2 = t; }
-    var dx = p2[0] - p1[0], dy = p2[1] - p1[1];
-    return { left: pct(p1[0], W), top: pct(p1[1], H), width: pct(Math.sqrt(dx * dx + dy * dy), W), transform: "rotate(" + (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2) + "deg)" };
-  }
-  function tabs(list, cur, act, label, cnt) {
-    return '<div class="seg2" role="group" aria-label="' + label + '">' + list.map(function (t) {
-      return '<button type="button" data-act="' + act + '" data-v="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + esc(t[1]) +
-        (cnt ? '<span class="n">' + cnt[t[0]] + "</span>" : "") + "</button>";
-    }).join("") + "</div>";
-  }
-
-  Net.html = function () {
-    var s = st(), c = counts();
-    var edges = EDGES.map(function (e) { return '<i class="ne ne-' + e.kind + '" data-e="' + e.id + '"></i>'; }).join("");
-    var nodes = N.people.map(function (p, i) {
-      return '<button type="button" class="nd r-' + p.rel + '" data-act="nsel" data-id="' + p.id + '" aria-pressed="false" aria-label="' +
-        esc(p.name + ", " + p.role + " at " + p.company + ", " + p.city + ". " + REL[p.rel]) + '">' +
-        '<span class="dt" style="animation-delay:-' + ((i * 0.73) % 9).toFixed(2) + 's"></span>' +
-        '<span class="lab" aria-hidden="true"><b>' + esc(p.name) + "</b><span>" + esc(p.company + " · " + p.city) + "</span></span></button>";
-    }).join("");
-    var hubs = '<div class="hub hub-you" data-hub="you" role="img" aria-label="You"><span class="hd"></span><span class="lab below" aria-hidden="true"><b>You</b></span></div>' +
-      '<div class="hub hub-owner" data-hub="owner" role="img" aria-label="' + esc(N.owner.name) + '"><span class="hd">' + esc(u.ini(N.owner.name)) + '</span><span class="lab below" aria-hidden="true"><b>' + esc(N.owner.name) + "</b></span></div>";
-    var legend = '<ul class="net-legend">' +
-      '<li><i class="sw sw-b"></i>Mutual</li><li><i class="sw sw-j"></i>Knows ' + esc(N.owner.short) + '</li><li><i class="sw sw-y"></i>In your network</li>' +
-      '<li><i class="sw sw-you"></i>You</li><li><i class="sw sw-owner"></i>' + esc(N.owner.short) + '</li><li><i class="ln"></i>Same company</li><li><i class="ln ln-path"></i>Path</li></ul>';
-    return '<div class="net-bar"><div class="net-tabs"><span class="eyebrow">View</span>' + tabs(VIEWS, s.view, "nview", "View") + '</div>' +
-      '<div class="net-tabs"><span class="eyebrow">Show</span>' + tabs(SHOWS, s.show, "nshow", "Show", c) + "</div></div>" +
-      '<div class="net-stage no-anim" id="netStage" role="group" aria-label="Network map. Select a dot to see how you are connected.">' +
-      '<div class="net-edges" aria-hidden="true">' + edges + '</div><div class="net-cl" aria-hidden="true"></div>' + hubs + nodes + "</div>" +
-      legend + '<div class="net-detail" id="netDetail" aria-live="polite"></div>';
-  };
-
-  function detail(p) {
-    if (!p) return '<p class="muted">Select a dot to see who they are and how you could reach them.</p>';
-    var pa = path(p), peers = N.people.filter(function (q) { return q.company === p.company && q.id !== p.id; });
-    var action = p.rel === "b" ? ["Message " + first(p.name), "Message"] : p.rel === "j" ? ["Ask for an intro", "intro"] : ["Introduce to " + N.owner.short, "introduce"];
-    return '<div class="nd-head"><span class="badge-sq r-' + p.rel + '" aria-hidden="true">' + esc(u.ini(p.name)) + '</span><div class="grow"><h3 id="netName">' + esc(p.name) + '</h3><p class="muted">' + esc(p.role + " at " + p.company) + "</p>" +
-      '<ul class="tags"><li>' + esc(p.industry) + "</li><li>" + esc(p.region + " · " + p.city) + '</li><li class="t-' + p.rel + '">' + esc(REL[p.rel]) + "</li></ul></div>" +
-      '<button type="button" class="btn ' + (p.rel === "b" ? "acc" : "pri") + ' sm" data-act="nact" data-v="' + action[1] + '" data-id="' + p.id + '">' + esc(action[0]) + "</button></div>" +
-      '<div class="nd-row"><span class="eyebrow">Path</span><p class="path">' + pa.steps.map(function (s, i) { return (i ? '<span class="arr" aria-label="to">→</span>' : "") + "<b>" + esc(s) + "</b>"; }).join("") + '</p><p class="muted small">' + esc(pa.note) + "</p></div>" +
-      (peers.length ? '<div class="nd-row"><span class="eyebrow">Also at ' + esc(p.company) + '</span><div class="peers">' + peers.map(function (q) {
-        return '<button type="button" class="peer" data-act="nsel" data-id="' + q.id + '"' + (inScope(st().show, q) ? "" : " disabled") + '><i class="sw sw-' + q.rel + '"></i>' + esc(q.name) + "</button>";
-      }).join("") + "</div></div>" : "");
-  }
-
-  /* ---------- in-place updates ---------- */
-  function apply() {
-    var stage = document.getElementById("netStage"); if (!stage) return;
-    var s = st(), L = simulate(s.view), sel = byId[s.sel] && inScope(s.show, byId[s.sel]) ? byId[s.sel] : null, pa = path(sel);
-    var onN = pa ? pa.nodes : [], onE = pa ? pa.edges : [];
-    stage.setAttribute("data-view", s.view);
-    stage.classList.toggle("has-sel", !!sel);
-    Array.prototype.forEach.call(stage.querySelectorAll(".nd"), function (el) {
-      var p = byId[el.dataset.id], q = L.pos[p.id], ok = inScope(s.show, p);
-      el.style.left = pct(q[0], W); el.style.top = pct(q[1], H);
-      el.dataset.x = q[0]; el.dataset.y = q[1];
-      el.classList.toggle("out", !ok); el.disabled = !ok;
-      el.classList.toggle("sel", sel === p); el.setAttribute("aria-pressed", String(sel === p));
-      el.classList.toggle("on", onN.indexOf(p.id) >= 0);
+    var showJ = st.scope !== "you", showY = st.scope !== "jordan", list = [], i, j;
+    list.push({ id: "yj", a: L.hubs.you, b: L.hubs.jordan, kind: "hub", show: true, acc: false });
+    NET.forEach(function (p) {
+      if (p.f === "y" || p.f === "b") list.push({ id: "y:" + p.id, a: L.hubs.you, b: L.pos[p.id], kind: "you", show: showY && isLit(p.f), acc: p.f === "b" });
+      if (p.f === "j" || p.f === "b") list.push({ id: "j:" + p.id, a: L.hubs.jordan, b: L.pos[p.id], kind: "jor", show: showJ && isLit(p.f), acc: p.f === "b" });
     });
-    ["you", "owner"].forEach(function (h) {
-      var el = stage.querySelector('[data-hub="' + h + '"]'), q = L.hubs[h];
-      el.style.left = pct(q[0], W); el.style.top = pct(q[1], H); el.dataset.x = q[0]; el.dataset.y = q[1];
-      el.classList.toggle("on", onN.indexOf(h) >= 0);
+    for (i = 0; i < NET.length; i++) for (j = i + 1; j < NET.length; j++) if (NET[i].company === NET[j].company) list.push({ id: cid(NET[i].id, NET[j].id), a: L.pos[NET[i].id], b: L.pos[NET[j].id], kind: "co", show: isLit(NET[i].f) && isLit(NET[j].f), acc: false });
+    var edges = list.map(function (e) {
+      var x1 = e.a[0], y1 = e.a[1], x2 = e.b[0], y2 = e.b[1], t;
+      if (x2 < x1) { t = x1; x1 = x2; x2 = t; t = y1; y1 = y2; y2 = t; }
+      var len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1), isB = !!bold[e.id];
+      var color = isB ? "var(--accent)" : (e.kind === "co" ? "var(--line2)" : (e.acc ? "var(--accent)" : "var(--text)"));
+      var op = !e.show ? 0 : (isB ? 1 : (e.kind === "co" ? 0.5 : (e.acc ? 0.3 : (e.kind === "hub" ? 0.25 : 0.13))));
+      return { id: e.id, style: "left:" + px(x1) + ";top:" + py(y1) + ";width:" + px(len) + ";height:" + (isB ? 2.5 : 1) + "px;transform:rotate(" + ang.toFixed(4) + "rad);background:" + color + ";opacity:" + op + ";z-index:" + (isB ? 1 : 0) };
     });
-    EDGES.forEach(function (e) {
-      var el = stage.querySelector('[data-e="' + e.id + '"]'), cs = edgeStyle(ptOf(L, e.a), ptOf(L, e.b));
-      Object.keys(cs).forEach(function (k) { el.style[k] = cs[k]; });
-      var on = onE.indexOf(e.id) >= 0, vis = e.kind === "link" ? on : inScope(s.show, byId[e.a]) && inScope(s.show, byId[e.b]);
-      el.classList.toggle("hide", !vis); el.classList.toggle("on", on);
+    var nodes = NET.map(function (p, i) {
+      var xy = L.pos[p.id], x = xy[0], y = xy[1], on = isLit(p.f), isSel = p.id === selP.id, peer = !isSel && p.company === selP.company, sz = p.f === "b" ? 16 : 13;
+      var fill = p.f === "b" ? "background:var(--accent);border:2px solid var(--accent)" : (p.f === "j" ? "background:var(--text);border:2px solid var(--text)" : "background:var(--bg);border:2px solid var(--text)");
+      return {
+        p: p, pressed: isSel,
+        wrap: "left:" + px(x) + ";top:" + py(y) + ";width:30px;height:30px;margin:-15px 0 0 -15px;padding:0;border:0;background:transparent;border-radius:50%;opacity:" + (on ? 1 : 0.12) + ";pointer-events:" + (on ? "auto" : "none") + ";z-index:" + (isSel ? 7 : (p.f === "b" ? 4 : 3)),
+        fl: "--dx:" + (((i * 7) % 5) - 2) + "px;--dy:" + (((i * 3) % 5) - 2) + "px;animation-duration:" + (5 + (i % 5)) + "s;animation-delay:-" + ((i * 1.3) % 6).toFixed(1) + "s",
+        dot: "display:block;width:" + sz + "px;height:" + sz + "px;border-radius:50%;box-sizing:border-box;transition:transform .2s,box-shadow .2s;" + fill + (isSel ? ";transform:scale(1.5);box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)" : (peer ? ";box-shadow:0 0 0 3px var(--bg),0 0 0 4.5px var(--line2)" : "")),
+        tip: (isSel ? "opacity:1;" : "") + "padding:" + (isSel ? "6px 11px" : "5px 10px") + ";border-radius:10px;" + (x < 150 ? "left:0;transform:translate(-6px," : (x > W - 150 ? "left:auto;right:0;transform:translate(6px," : "transform:translate(-50%,")) + (y < 80 ? "0);bottom:auto;top:100%;margin-top:8px" : (isSel ? "-8px)" : "-2px)"))
+      };
     });
-    var clKey = s.view + "|" + s.show, clHost = stage.querySelector(".net-cl");
-    if (clHost.dataset.k !== clKey) clHost.dataset.k = clKey, clHost.innerHTML = L.clusters.map(function (c) {
-      var n = c.ids.filter(function (id) { return inScope(s.show, byId[id]); }).length;
-      return '<span class="cl" data-x="' + c.x + '" data-y="' + c.y + '" data-w="' + c.w + '"><b>' + esc(c.name) + '</b><span class="num">' + n + "</span></span>";
-    }).join("");
-    var host = stage.parentNode;
-    Array.prototype.forEach.call(host.querySelectorAll("[data-act=nview]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === s.view)); });
-    Array.prototype.forEach.call(host.querySelectorAll("[data-act=nshow]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === s.show)); });
-    document.getElementById("netDetail").innerHTML = detail(sel);
-    place();
+    var labels = L.labels.map(function (l) { return { text: l.text, style: "left:" + px(Math.min(W - 100, Math.max(100, l.x))) + ";top:" + py(l.y) + ";transform:translate(-50%,-50%);font-size:10.5px;background:var(--bg);padding:2px 6px;border-radius:6px;z-index:2" }; });
+    var hubs = [
+      { wrap: "left:" + px(L.hubs.you[0]) + ";top:" + py(L.hubs.you[1]), disc: "border-radius:50%;font-size:13px;background:var(--bg);color:var(--text);border:2px solid var(--text)", text: "You", label: "You" },
+      { wrap: "left:" + px(L.hubs.jordan[0]) + ";top:" + py(L.hubs.jordan[1]), disc: "border-radius:16px;font-size:15px;background:var(--accent);color:var(--onaccent);box-shadow:0 0 0 6px var(--tint)", text: "JL", label: "Jordan" }
+    ];
+    var rel = selP.f === "b" ? "Mutual connection" : (selP.f === "j" ? "Knows Jordan" : "In your network");
+    var sel = {
+      p: selP, rel: rel, path: path.join(" → "), pathNote: pathNote,
+      peers: mates.length ? "Also at " + selP.company + ": " + mates.slice(0, 3).map(fn).join(", ") + (mates.length > 3 ? " +" + (mates.length - 3) : "") : "No one else mapped at " + selP.company,
+      action: selP.f === "b" ? "Message " + fn(selP) : (selP.f === "j" ? "Ask for an intro" : "Introduce to Jordan")
+    };
+    return { edges: edges, nodes: nodes, labels: labels, hubs: hubs, sel: sel };
   }
 
-  /* Keep every label inside the stage: clamp sideways, flip vertically near the top or bottom. */
-  function place() {
-    var stage = document.getElementById("netStage"); if (!stage) return;
-    var w = stage.clientWidth, h = stage.clientHeight, k = w / W, M = 4;
-    Array.prototype.forEach.call(stage.querySelectorAll(".nd, .hub"), function (el) {
-      var lab = el.querySelector(".lab"), cx = +el.dataset.x * k, cy = +el.dataset.y * k, lw = lab.offsetWidth, lh = lab.offsetHeight;
-      var half = el.offsetHeight / 2 + 5;
-      lab.style.setProperty("--lx", clamp(-lw / 2, M - cx, w - M - cx - lw) + "px");
-      var hub = el.classList.contains("hub");
-      var below = hub ? cy + half + lh <= h - M : cy - half - lh < M;
-      lab.classList.toggle("below", below);
-    });
-    Array.prototype.forEach.call(stage.querySelectorAll(".cl"), function (el) {
-      el.style.maxWidth = Math.max(60, +el.dataset.w * k - 10) + "px";
-      var cx = +el.dataset.x * k, ty = +el.dataset.y * k, lw = el.offsetWidth, lh = el.offsetHeight;
-      el.style.left = clamp(cx - lw / 2, M, w - M - lw) + "px";
-      el.style.top = clamp(ty - lh, M, h - M - lh) + "px";
-    });
+  function nodeHtml(n) {
+    var p = n.p, title = p.name + ", " + p.role + " at " + p.company;
+    return '<button type="button" class="dz-nd" data-act="mapsel" data-id="' + p.id + '" data-nid="' + p.id + '" title="' + esc(title) + '" aria-label="' + esc(title) + '" aria-pressed="' + n.pressed + '" style="' + n.wrap + '"><span class="dz-fl" style="' + n.fl + '"><span class="dz-ndot" style="' + n.dot + '"></span><span class="dz-tip" style="' + n.tip + '"><span style="display:block">' + esc(p.name) + '</span><span style="display:block;font-weight:500;font-size:11px;opacity:.78;margin-top:1px">' + esc(p.company + " · " + p.city) + "</span></span></span></button>";
   }
-  Net.place = place;
+  function labelsHtml(c) { return c.labels.map(function (l) { return '<div class="dz-lbl eyebrow" style="' + l.style + '">' + esc(l.text) + "</div>"; }).join(""); }
+  function selHtml(c) {
+    var s = c.sel, p = s.p, m = p.f === "b";
+    return '<div style="width:64px;height:64px;flex:none;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;letter-spacing:-0.02em;background:' + (m ? "var(--accent)" : "var(--chip)") + ";color:" + (m ? "var(--onaccent)" : "var(--text)") + '" aria-hidden="true">' + esc(p.initials) + "</div>" +
+      '<div style="flex:1 1 300px;min-width:0"><div style="font-size:20px;font-weight:600;letter-spacing:-0.02em">' + esc(p.name) + '</div><div style="font-size:15px;color:var(--muted);margin-top:2px">' + esc(p.role) + " at " + esc(p.company) + "</div>" +
+      '<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px"><span class="dz-chipo">' + esc(p.industry) + '</span><span class="dz-chipo">' + esc(p.city) + '</span><span class="dz-chipo" style="font-weight:600;border-color:' + (m ? "var(--accent)" : "var(--line2)") + ";color:" + (m ? "var(--accent)" : "var(--text)") + '">' + esc(s.rel) + "</span></div>" +
+      '<div style="margin-top:12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><span class="eyebrow" style="font-size:10.5px">Path</span><span style="font-size:14px;font-weight:600">' + esc(s.path) + '</span><span style="font-size:13px;color:var(--muted)">' + esc(s.pathNote) + "</span></div>" +
+      '<div style="margin-top:8px;font-size:13.5px;color:var(--muted)">' + esc(s.peers) + "</div></div>" +
+      '<button type="button" class="btn pri sm" data-act="mapact">' + esc(s.action) + "</button>";
+  }
+  var GROUPS = [["web", "Web"], ["industry", "Industry"], ["company", "Company"], ["region", "Region"]];
+  var SCOPES = [["all", "All", NET.length], ["jordan", "Jordan's", nJ], ["you", "Yours", nY], ["mutual", "Mutual", nB]];
+  function tabs(list, cur, act) {
+    return list.map(function (g) { return '<button type="button" data-act="' + act + '" data-v="' + g[0] + '" aria-pressed="' + (cur === g[0]) + '">' + g[1] + (g[2] != null ? " · " + g[2] : "") + "</button>"; }).join("");
+  }
 
-  /* Select a person from outside the map (people search). Widens the Show filter if they are filtered out. */
-  Net.select = function (id) {
-    var p = byId[id], s = st(); if (!p) return;
-    var patch = { sel: id }; if (!inScope(s.show, p)) patch.show = "all";
-    save(patch); apply();
+  var N = A.net = {
+    NET: NET, byId: byId, nB: nB, st: st,
+    html: function () {
+      var c = compute();
+      return '<div class="dz-mapbox"><div class="mapbar">' +
+        '<div class="row-flex"><span class="eyebrow">View</span><div class="dz-seg2" id="gtabs" role="group" aria-label="Group the map by">' + tabs(GROUPS, st.gby, "mapgby") + "</div></div>" +
+        '<div class="row-flex"><span class="eyebrow">Show</span><div class="dz-seg2" id="stabs" role="group" aria-label="Whose connections to show">' + tabs(SCOPES, st.scope, "mapscope") + "</div></div></div>" +
+        '<div style="padding:20px 24px 24px"><div class="dz-stage-map" id="netStage"><div class="dz-dots" aria-hidden="true"></div>' +
+        c.edges.map(function (e) { return '<div class="dz-eg" data-eid="' + e.id + '" style="' + e.style + '"></div>'; }).join("") +
+        '<div id="mlabels">' + labelsHtml(c) + "</div>" +
+        c.hubs.map(function (h, i) { return '<div class="dz-nd" id="hub' + i + '" style="' + h.wrap + ';width:48px;height:48px;margin:-24px 0 0 -24px;z-index:8;pointer-events:none"><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;box-sizing:border-box;' + h.disc + '">' + h.text + '</div><div class="eyebrow" style="position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:6px;white-space:nowrap;color:var(--text)">' + h.label + "</div></div>"; }).join("") +
+        c.nodes.map(nodeHtml).join("") + "</div>" +
+        '<div class="dz-legend eyebrow"><span><i style="width:12px;height:12px;border-radius:50%;background:var(--accent)"></i>Mutual</span><span><i style="width:12px;height:12px;border-radius:50%;background:var(--text)"></i>Knows Jordan</span><span><i style="width:12px;height:12px;border-radius:50%;border:2px solid var(--text);box-sizing:border-box"></i>In your network</span><span><i style="width:22px;height:0;border-top:1.5px solid var(--line2)"></i>Work together</span><span><i style="width:22px;height:0;border-top:2px solid var(--accent)"></i>Path to selected</span></div></div>' +
+        '<div class="dz-selbar" id="selbar" aria-live="polite">' + selHtml(c) + "</div></div>";
+    },
+    update: function () {
+      var c = compute(), root = document.getElementById("netStage");
+      if (!root) return;
+      c.edges.forEach(function (e) { var el = root.querySelector('[data-eid="' + e.id + '"]'); if (el) el.setAttribute("style", e.style); });
+      c.nodes.forEach(function (n) {
+        var el = root.querySelector('[data-nid="' + n.p.id + '"]'); if (!el) return;
+        el.setAttribute("style", n.wrap); el.setAttribute("aria-pressed", n.pressed);
+        el.querySelector(".dz-fl").setAttribute("style", n.fl); el.querySelector(".dz-ndot").setAttribute("style", n.dot); el.querySelector(".dz-tip").setAttribute("style", n.tip);
+      });
+      c.hubs.forEach(function (h, i) { var el = document.getElementById("hub" + i); if (el) el.setAttribute("style", h.wrap + ";width:48px;height:48px;margin:-24px 0 0 -24px;z-index:8;pointer-events:none"); });
+      document.getElementById("mlabels").innerHTML = labelsHtml(c);
+      document.getElementById("selbar").innerHTML = selHtml(c);
+      document.getElementById("gtabs").innerHTML = tabs(GROUPS, st.gby, "mapgby");
+      document.getElementById("stabs").innerHTML = tabs(SCOPES, st.scope, "mapscope");
+    },
+    select: function (id) { if (byId[id]) { st.sel = id; N.update(); } }
   };
-
-  Net.mount = function () {
-    var stage = document.getElementById("netStage"); if (!stage) return;
-    apply();
-    void stage.offsetWidth;
-    requestAnimationFrame(function () { stage.classList.remove("no-anim"); });
-    if (ro) ro.disconnect();
-    if (window.ResizeObserver) { ro = new ResizeObserver(place); ro.observe(stage); }
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
-  };
-  (A.mounts = A.mounts || []).push(Net.mount);
-
-  A.actions.nview = function (el) { save({ view: el.dataset.v }); apply(); };
-  A.actions.nshow = function (el) { save({ show: el.dataset.v }); apply(); };
-  A.actions.nsel = function (el) {
-    var id = el.dataset.id, again = st().sel === id && el.classList.contains("nd");
-    save({ sel: again ? null : id }); apply();
-    var n = document.querySelector('#netStage .nd[data-id="' + id + '"]');
-    if (n && !el.classList.contains("nd")) n.focus({ preventScroll: true });
-  };
-  A.actions.nact = function (el) {
-    var p = byId[el.dataset.id], v = el.dataset.v;
-    u.toast(v === "Message" ? "Messaging " + first(p.name) + " is not part of this demo." : v === "intro" ? "Intro request to " + path(p).steps[1] + " is a preview only." : "Introducing " + first(p.name) + " to " + N.owner.short + " is a preview only.");
-  };
+  A.actions.mapsel = function (el) { N.select(el.dataset.id); };
+  A.actions.mapgby = function (el) { st.gby = el.dataset.v; N.update(); var b = document.querySelector('#gtabs [data-v="' + st.gby + '"]'); if (b) b.focus({ preventScroll: true }); };
+  A.actions.mapscope = function (el) { st.scope = el.dataset.v; N.update(); var b = document.querySelector('#stabs [data-v="' + st.scope + '"]'); if (b) b.focus({ preventScroll: true }); };
+  A.actions.mapact = function () { A.u.toast("Intros and messages are not part of this demo."); };
 })(window.Avintine);

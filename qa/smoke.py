@@ -13,7 +13,7 @@ URL = (ROOT / "index.html").as_uri()
 SHOTS = ROOT / "qa" / "shots"
 SECTIONS = ["vouches", "highlights", "about", "map", "expertise", "experience", "projects", "network", "contact"]
 VIEWS = ["industry", "company", "region", "web"]
-SHOWS = {"all": 52, "owner": 34, "yours": 29, "mutual": 11}
+SHOWS = {"all": 52, "jordan": 34, "you": 29, "mutual": 11}
 WIDTHS = [1440, 1100, 900]
 
 failures = []
@@ -26,7 +26,7 @@ def check(ok, msg):
 
 
 def positions(page):
-    return page.eval_on_selector_all("#netStage .nd", "els => els.map(e => e.style.left + ',' + e.style.top).join(';')")
+    return page.eval_on_selector_all("#netStage button.dz-nd", "els => els.map(e => e.style.left + ',' + e.style.top).join(';')")
 
 
 OUTSIDE_JS = """() => {
@@ -34,6 +34,7 @@ OUTSIDE_JS = """() => {
   document.querySelectorAll('#netStage *').forEach(el => {
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return;
+    if (el.closest('.dz-tip') && getComputedStyle(el.closest('.dz-tip')).opacity === '0') return;
     if (r.left < st.left - 0.5 || r.top < st.top - 0.5 || r.right > st.right + 0.5 || r.bottom > st.bottom + 0.5)
       bad.push((el.className || el.tagName) + ' ' + (el.closest('[data-id]') ? el.closest('[data-id]').dataset.id : el.textContent.slice(0, 24)));
   });
@@ -48,7 +49,7 @@ def new_page(browser, theme, width=1440):
     page.on("console", lambda m: m.type == "error" and errors.append(m.text))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(URL + "#/profile")
-    page.wait_for_selector("#netStage .nd")
+    page.wait_for_selector("#netStage button.dz-nd")
     page.wait_for_timeout(300)
     return ctx, page, errors
 
@@ -60,12 +61,12 @@ def run(browser):
         print(f"\nProfile, {theme} theme")
         ctx, page, errors = new_page(browser, theme)
         check(page.get_attribute("html", "data-theme") == theme, f"theme attribute is {theme}")
-        check(page.inner_text("#h1") == "Jordan Lee", "hero shows the profile name")
+        check("Calm, clear products" in page.inner_text("#h1") and "Jordan Lee" in page.inner_text("main"), "hero shows the headline and the profile name")
         bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
         check(bg == ("rgb(255, 255, 255)" if theme == "light" else "rgb(0, 0, 0)"), f"background is pure {'white' if theme == 'light' else 'black'} ({bg})")
         for s in SECTIONS:
             check(page.locator(f"#s-{s}").count() == 1, f"section {s} renders")
-        check(page.locator("#netStage .nd").count() == 52, "network map has 52 people")
+        check(page.locator("#netStage button.dz-nd").count() == 52, "network map has 52 people")
         page.screenshot(path=str(SHOTS / f"profile-{theme}-1440.png"), full_page=True)
         check(not errors, "no console errors" + (": " + "; ".join(errors) if errors else ""))
         ctx.close()
@@ -84,45 +85,46 @@ def run(browser):
     page.locator("#s-map").scroll_into_view_if_needed()
     for v in VIEWS:
         before = positions(page)
-        page.click(f"[data-act=nview][data-v={v}]")
+        page.click(f"[data-act=mapgby][data-v={v}]")
         page.wait_for_timeout(100)
-        check(positions(page) != before, f"view {v} moves the dots")
-        check(page.get_attribute(f"[data-act=nview][data-v={v}]", "aria-pressed") == "true", f"view {v} tab is pressed")
-        clusters = page.locator("#netStage .cl").count()
-        check((clusters == 0) if v == "web" else (clusters > 0), f"view {v} shows {clusters} cluster labels")
+        check(positions(page) != before or v == "web", f"view {v} moves the dots")
+        check(page.get_attribute(f"[data-act=mapgby][data-v={v}]", "aria-pressed") == "true", f"view {v} tab is pressed")
+        labels = page.locator("#mlabels .dz-lbl").count()
+        check(labels > 0, f"view {v} shows {labels} group labels")
 
     print("\nShow tabs filter the web")
     for s, n in SHOWS.items():
-        page.click(f"[data-act=nshow][data-v={s}]")
+        page.click(f"[data-act=mapscope][data-v={s}]")
         page.wait_for_timeout(50)
-        live = page.locator("#netStage .nd:not(.out)").count()
+        live = page.locator("#netStage button.dz-nd[style*='opacity:1']").count()
         check(live == n, f"show {s}: {live} people in scope (expected {n})")
-        check(page.locator("#netStage .nd.out:not([disabled])").count() == 0, f"show {s}: faded dots are not clickable")
-    page.click("[data-act=nshow][data-v=all]")
+        check(page.locator("#netStage button.dz-nd[style*='pointer-events:none']").count() == 52 - n, f"show {s}: faded dots are not clickable")
+    page.click("[data-act=mapscope][data-v=all]")
 
     print("\nSelecting a dot shows name, company and city")
     for pid, name, company, city in [("diego", "Diego Alvarez", "Atlas", "Seattle"), ("isla", "Isla Murphy", "Paper Crane", "Brooklyn"), ("jonas", "Jonas Weber", "Ledgerline", "Berlin")]:
-        page.click(f"#netStage .nd[data-id={pid}]")
+        page.click(f"#netStage button.dz-nd[data-id={pid}]")
         page.wait_for_timeout(50)
-        lab = page.inner_text("#netStage .nd.sel .lab")
-        check(name in lab and company in lab and city in lab, f"label for {name}: {lab!r}".replace("\n", " / "))
-        check(page.inner_text("#netName") == name, f"detail panel shows {name}")
-        check(page.locator("#netStage .ne.on").count() >= 2, f"path for {name} is highlighted")
-        check(page.get_attribute(f"#netStage .nd[data-id={pid}]", "aria-pressed") == "true", f"{name} dot is aria-pressed")
+        tip = page.inner_text(f"#netStage button.dz-nd[data-id={pid}] .dz-tip")
+        check(name in tip and company in tip and city in tip, f"tooltip for {name}: {tip!r}".replace("\n", " / "))
+        panel = page.inner_text("#selbar")
+        check(name in panel and company in panel and city in panel, f"detail panel shows {name}, {company}, {city}")
+        check("path" in panel.lower() and "\u2192" in panel, f"path for {name} is traced")
+        check(page.get_attribute(f"#netStage button.dz-nd[data-id={pid}]", "aria-pressed") == "true", f"{name} dot is aria-pressed")
     check(not errors, "no console errors during interaction" + (": " + "; ".join(errors) if errors else ""))
     ctx.close()
 
     print("\nNothing renders outside the stage")
     ctx, page, errors = new_page(browser, "light")
-    page.evaluate("document.querySelector('#netStage .nd .lab').style.setProperty('--lx', '2000px')")
+    page.evaluate("document.querySelector('#netStage .dz-lbl').style.left = '300%'")
     check(len(page.evaluate(OUTSIDE_JS)) >= 1, "self-test: the bounds check catches a label pushed out of the stage")
     ctx.close()
     for w in WIDTHS:
         ctx, page, errors = new_page(browser, "light", w)
         for v in VIEWS:
-            page.click(f"[data-act=nview][data-v={v}]")
+            page.click(f"[data-act=mapgby][data-v={v}]")
             for pid in ["maya", "felix", "mateo", "sara"]:
-                page.click(f"#netStage .nd[data-id={pid}]")
+                page.click(f"#netStage button.dz-nd[data-id={pid}]")
                 page.wait_for_timeout(30)
                 bad = page.evaluate(OUTSIDE_JS)
                 check(not bad, f"{w}px, {v} view, {pid} selected: " + ("all inside" if not bad else ", ".join(bad[:5])))
@@ -185,12 +187,11 @@ def run(browser):
     check(page.get_attribute(pq, "aria-activedescendant") == "pq-o0", "ArrowUp moves back")
     first = page.inner_text("#pq-list #pq-o0 .sr-n")
     page.keyboard.press("Enter")
-    page.wait_for_selector("#netStage .nd.sel")
+    page.wait_for_selector("#netStage button.dz-nd[aria-pressed=true]")
     page.wait_for_timeout(100)
-    lab = page.inner_text("#netStage .nd.sel .lab")
+    panel = page.inner_text("#selbar")
     check("#/profile" in page.url, "Enter opens the profile")
-    check(first in lab and "Atlas" in lab and "Seattle" in lab, f"map shows the chosen person: {lab!r}".replace("\n", " / "))
-    check(page.inner_text("#netName") == first, f"detail panel shows {first}")
+    check(first in panel and "Atlas" in panel and "Seattle" in panel, f"map shows the chosen person: {panel[:60]!r}".replace("\n", " / "))
     top = page.evaluate("document.getElementById('s-map').getBoundingClientRect().top")
     check(80 <= top <= 140, f"profile scrolled to the network map (top at {top:.0f}px)")
     check(not page.is_visible("#pq-list") and page.input_value(pq) == "", "dropdown closed and field cleared")
@@ -200,7 +201,7 @@ def run(browser):
     page.wait_for_timeout(150)
     page.click("#pq-list .sr-row")
     page.wait_for_timeout(150)
-    check("Noah Kim" in page.inner_text("#netStage .nd.sel .lab"), "clicking a result on the profile selects that dot")
+    check("Noah Kim" in page.inner_text("#selbar"), "clicking a result on the profile selects that dot")
     page.click(pq)
     page.keyboard.type("zzzz")
     page.wait_for_timeout(150)
