@@ -6,7 +6,7 @@ This repo is a **static front-end demo with mock data**. There is no backend, no
 
 ## What you can do
 
-Switch between **Member** and **Recruiter** in the sidebar. Both sides share one set of data, so what one does shows up for the other.
+Switch between **Member** and **Recruiter** in the sidebar. Switch between light and dark with the **Dark mode / Light mode** button pinned to the top right of every page (the moon or sun in the sidebar does the same thing). Both sides share one set of data, so what one does shows up for the other.
 
 **As a member (Jordan Lee)**
 - Browse and filter open roles, save the ones you like, and see which people you know work at each company.
@@ -81,6 +81,7 @@ The smoke test opens the site from `file://` in Chrome with [Playwright](https:/
 - each View and Show tab changes the map, and filters to the right people
 - selecting a dot shows the name, company and city and highlights a path
 - nothing in the map extends outside it at 1440, 1100 and 900px wide, in every view
+- the light/dark button is on every page, flips the theme, swaps its icon and label, works from the keyboard, stays in sync with the sidebar toggle, survives a reload and stays pinned while scrolling
 - the other pages still render
 
 Playwright is only for testing. The site itself has no dependencies.
@@ -100,6 +101,7 @@ Logo files (SVG and PNG, light and dark) live in `assets/logo/`. The mark is two
 ## Notes
 
 - **Everything is invented.** People, companies, quotes, salaries and bonus terms are sample data.
+- **Theme:** your light or dark choice is saved in `localStorage` under `avintine:v1`, key `theme`. With nothing saved, the site follows your system setting. A small script in `<head>` applies the theme before the page paints, so it never flashes the wrong colors.
 - **State lives in your browser.** Use **Reset demo data** in the sidebar to start over.
 - **Accessibility:** real buttons and links (every dot in the network map is a labelled button), labelled inputs, 44px touch targets, visible focus, a skip link, live regions for confirmations, and reduced-motion support.
 - **Not in the demo:** sign-in, real messaging, email invitations and payments. Those need a backend.
