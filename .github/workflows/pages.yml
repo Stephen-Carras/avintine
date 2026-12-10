@@ -18,6 +18,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Cloudflare lets browsers keep CSS and JS for 4 hours. A new ?v= per commit makes them fetch the new files.
+      - name: Stamp asset versions
+        run: |
+          sed -i -E "s/\?v=dev\"/?v=${GITHUB_SHA::7}\"/g" index.html
+          if grep -E '(src|href)="(css|js)/' index.html | grep -vF "?v=${GITHUB_SHA::7}\""; then
+            echo "::error::These tags in index.html need ?v=dev"
+            exit 1
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
