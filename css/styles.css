@@ -1,14 +1,15 @@
 /* Avintine · paper and ink, Geist type, light and dark themes */
 :root {
   --bg: #FFFFFF; --surface: #FAF9F6; --text: #1A1814; --muted: #5E574B;
-  --line: rgba(26, 24, 20, 0.18); --chip: #F0EDE6; --accent: #B3321E; --onaccent: #FFFFFF; --ok: #2F8A5A;
+  --line: rgba(26, 24, 20, 0.11); --line2: rgba(26, 24, 20, 0.26); --chip: #F0EDE6; --accent: #B3321E; --accent2: #7A1F10; --onaccent: #FFFFFF; --ok: #2F8A5A;
   --cover: linear-gradient(120deg, #E8DCC4, #EBC4B6);
   --font: "Geist", "Inter", -apple-system, system-ui, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 [data-theme="dark"] {
   --bg: #000000; --surface: #0D0C0A; --text: #F1EADB; --muted: #A9A090;
-  --line: rgba(241, 234, 219, 0.2); --chip: #1E1A16; --accent: #E8664E; --onaccent: #14110D; --ok: #5CC48D;
+  --line: rgba(241, 234, 219, 0.13); --line2: rgba(241, 234, 219, 0.28); --chip: #1E1A16; --accent: #E8664E; --accent2: #B8412C; --onaccent: #14110D; --ok: #5CC48D;
   --cover: linear-gradient(120deg, #2A211A, #4A2418);
   color-scheme: dark;
 }
