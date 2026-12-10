@@ -4,6 +4,7 @@ Run:  .venv/bin/python -I qa/smoke.py        (exit code 0 = all checks passed)
 Screenshots of the profile at 1440px in both themes land in qa/shots/.
 """
 import pathlib
+import re
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -56,6 +57,11 @@ def new_page(browser, theme, width=1440):
 
 def run(browser):
     SHOTS.mkdir(parents=True, exist_ok=True)
+
+    print("\nAsset versions")
+    tags = re.findall(r'(?:src|href)="((?:css|js)/[^"]+)"', (ROOT / "index.html").read_text())
+    bare = [t for t in tags if not t.endswith("?v=dev")]
+    check(tags and not bare, f"all {len(tags)} local CSS and JS tags end in ?v=dev" + (": missing on " + ", ".join(bare) if bare else ""))
 
     for theme in ["light", "dark"]:
         print(f"\nProfile, {theme} theme")
@@ -246,7 +252,7 @@ def run(browser):
     ctx.close()
 
     print("\nNo horizontal scroll, no overlap")
-    for w in [1440, 1100, 900, 600]:
+    for w in [1440, 1100, 900, 600, 390]:
         ctx = browser.new_context(viewport={"width": w, "height": 900}, reduced_motion="reduce")
         page = ctx.new_page()
         errors = []

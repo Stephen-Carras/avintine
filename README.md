@@ -48,6 +48,8 @@ python3 -m http.server 8000
 
 Deploy to GitHub Pages: push to `main`, then in the repo go to **Settings > Pages** and choose **GitHub Actions**. The included workflow in `.github/workflows/pages.yml` publishes the site.
 
+**Asset versions:** local CSS and JS tags in `index.html` end in `?v=dev`. On each deploy the workflow replaces `dev` with the commit's short SHA, so browsers never mix a new page with old cached files. There is nothing to bump by hand: merging to `main` does it. If you add a CSS or JS file, give its tag `?v=dev` too; the smoke test and the deploy both fail if you forget. To force a new version without a change, push an empty commit: `git commit --allow-empty -m "Bump version"`.
+
 ## How it works
 
 | Path | What it does |
@@ -91,7 +93,7 @@ The smoke test opens the site from `file://` in Chrome with [Playwright](https:/
 - Member / Recruiter switching changes the active segment and the icon links, and the active link is marked
 - people search: "/" and Ctrl+K focus it, suggestions, "atl" finds the Atlas people, arrow keys, Enter opens that person on the network map, the empty state, and Escape and outside click close it
 - the theme toggle in the pill flips and persists, and it is the only theme button
-- no horizontal scroll and no overlap between the pill (or the bottom pill) and the page at 1440, 1100, 900 and 600px, plus the small-screen pill layout and the condense-on-scroll behavior
+- no horizontal scroll and no overlap between the pill (or the bottom pill) and the page at 1440, 1100, 900, 600 and 390px, plus the small-screen pill layout and the condense-on-scroll behavior
 - the other pages still render
 
 Playwright is only for testing. The site itself has no dependencies.
