@@ -2,7 +2,7 @@
 (function (A) {
   var KEY = "avintine:v1";
   var fresh = function () {
-    return { theme: null, saved: ["c1", "j1"], addedReferrals: [], stageOv: {}, addedJobs: [], statusOv: {}, vouched: false, openToReferrals: true, net: { view: "web", show: "all", sel: "maya" } };
+    return { theme: null, saved: ["c1", "j1"], addedReferrals: [], stageOv: {}, addedJobs: [], statusOv: {}, vouched: false, openToReferrals: true, follows: {}, net: { view: "web", show: "all", sel: "maya" } };
   };
   var S = fresh();
 

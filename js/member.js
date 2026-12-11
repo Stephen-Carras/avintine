@@ -28,7 +28,7 @@
     var know = u.whoWorksAt(j.company), saved = S().saved.indexOf(j.id) >= 0;
     var mine = A.store.myReferrals().filter(function (r) { return r.jobId === j.id; }).length;
     var knowTxt = know.length === 1 ? know[0].name + " works here" : know.length > 1 ? know.length + " people you know work here" : "";
-    var meta = [j.company, j.dept, j.loc, j.mode, j.type].map(esc).join(" · ");
+    var meta = [u.coLink(j.company)].concat([j.dept, j.loc, j.mode, j.type].map(esc)).join(" · ");
     var foot = [esc(j.salary), esc(u.postedLabel(j))];
     if (knowTxt) foot.push(esc(knowTxt));
     if (mine) foot.push("You referred " + mine);
@@ -110,13 +110,13 @@
 
     return '<div class="wrap"><a class="back" href="#/jobs">' + u.icon("back", 18) + "All roles</a>" +
       '<div class="cols" style="margin-top:12px"><div class="col-main">' +
-      '<div class="row-flex" style="flex-wrap:nowrap;gap:16px"><span class="mono" aria-hidden="true">' + esc(j.company[0]) + '</span><div><div class="lb">' + esc(j.company) + '</div><h1 class="page" id="h1" tabindex="-1" style="font-size:clamp(30px,4vw,44px)">' + esc(j.title) + "</h1></div></div>" +
+      '<div class="row-flex" style="flex-wrap:nowrap;gap:16px"><span class="mono" aria-hidden="true">' + esc(j.company[0]) + '</span><div><div class="lb">' + u.coLink(j.company) + '</div><h1 class="page" id="h1" tabindex="-1" style="font-size:clamp(30px,4vw,44px)">' + esc(j.title) + "</h1></div></div>" +
       '<div class="chips" style="margin-top:20px"><span class="pill">' + esc(j.dept) + '</span><span class="pill">' + esc(j.loc) + '</span><span class="pill">' + esc(j.mode) + '</span><span class="pill">' + esc(j.type) + '</span><span class="pill fill">' + esc(j.salary) + "</span></div>" +
       '<p class="muted small" style="margin-top:12px">' + esc(u.postedLabel(j)) + "</p>" +
       '<p style="margin-top:28px;font-size:20px;line-height:1.45;letter-spacing:-0.01em">' + esc(j.summary) + " " + esc(co.blurb) + "</p>" +
       '<h2 class="sec" style="margin-top:44px;font-size:24px">What you will do</h2><ul class="bullets">' + d.resp.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
       '<h2 class="sec" style="margin-top:36px;font-size:24px">What we are looking for</h2><ul class="bullets">' + d.req.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-      '<div class="card tight" style="margin-top:40px"><div class="lb">About ' + esc(j.company) + '</div><p style="margin-top:10px">' + esc(co.blurb) + '</p><p class="muted small" style="margin-top:6px">' + esc(co.hq) + " · " + esc(co.size) + " (sample data)</p></div>" +
+      '<div class="card tight" style="margin-top:40px"><div class="lb">About ' + esc(j.company) + '</div><p style="margin-top:10px">' + esc(co.blurb) + '</p>' + (u.coId(j.company) ? '<p style="margin-top:8px"><a class="colink" href="#/company/' + u.coId(j.company) + '">See the ' + esc(j.company) + " company page</a></p>" : "") + '<p class="muted small" style="margin-top:6px">' + esc(co.hq) + " · " + esc(co.size) + " (sample data)</p></div>" +
       '</div><div class="col-side">' + side + "</div></div></div>";
   };
 
@@ -158,7 +158,7 @@
     var R = A.ui.refer;
     if (!R || R.jobId !== p.id) R = A.ui.refer = newRefer(p.id);
     var head = '<a class="back" href="#/jobs/' + esc(job.id) + '">' + u.icon("back", 18) + "Back to role</a>" +
-      '<div class="lb" style="margin-top:12px">Refer for ' + esc(job.company) + '</div><h1 class="page" id="h1" tabindex="-1" style="font-size:clamp(30px,4vw,44px)">' + esc(job.title) + "</h1>";
+      '<div class="lb" style="margin-top:12px">Refer for ' + u.coLink(job.company) + '</div><h1 class="page" id="h1" tabindex="-1" style="font-size:clamp(30px,4vw,44px)">' + esc(job.title) + "</h1>";
     if (job.status !== "Open") return '<div class="narrow">' + head + '<p class="sub">This role is no longer open for referrals.</p></div>';
     if (R.done) return '<div class="narrow">' + head + doneHtml(R, job) + "</div>";
 

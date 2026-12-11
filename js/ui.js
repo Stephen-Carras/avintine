@@ -11,7 +11,19 @@
   U.$ = function (sel, root) { return (root || document).querySelector(sel); };
 
   U.icon = function (n, s, fill) { return A.svg(n, s, fill); };
-  U.avatar = function (name, size) { return '<span class="av" style="--s:' + (size || 40) + 'px" aria-hidden="true">' + U.esc(U.ini(name)) + "</span>"; };
+  U.avatar = function (name, size, o) { return A.avatarHtml(name, size || 40, o); };
+  /* Company name as a link when that company has a page (js/data/company.js), plain text otherwise. */
+  U.coId = function (name) { var id = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-"); return A.companyPages && A.companyPages[id] ? id : null; };
+  U.coLink = function (name) { var id = U.coId(name); return id ? '<a class="colink" href="#/company/' + id + '">' + U.esc(name) + "</a>" : U.esc(name); };
+  /* Run fn (which repaints part of the page), then put focus back on the control that had it. */
+  U.keepFocus = function (fn) {
+    var a = document.activeElement, d = a && a.dataset && a.dataset.act ? a.dataset : null;
+    fn();
+    if (!d) return;
+    var sel = '[data-act="' + d.act + '"]' + (d.v ? '[data-v="' + d.v + '"]' : "") + (d.id ? '[data-id="' + d.id + '"]' : "");
+    var el = document.querySelector("button" + sel) || document.querySelector(sel);
+    if (el && el !== document.activeElement) el.focus({ preventScroll: true });
+  };
   U.stack = function (names, size) {
     return '<span class="stack">' + names.slice(0, 3).map(function (n) { return U.avatar(n, size || 36); }).join("") + "</span>";
   };

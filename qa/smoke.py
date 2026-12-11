@@ -136,7 +136,7 @@ def run(browser):
                 check(not bad, f"{w}px, {v} view, {pid} selected: " + ("all inside" if not bad else ", ".join(bad[:5])))
         ctx.close()
 
-    routes = ["#/profile", "#/jobs", "#/jobs/j1", "#/refer/j1", "#/referrals", "#/recruiter", "#/recruiter/referrals", "#/recruiter/post", "#/nowhere"]
+    routes = ["#/profile", "#/network", "#/company/atlas", "#/jobs", "#/jobs/j1", "#/refer/j1", "#/referrals", "#/recruiter", "#/recruiter/referrals", "#/recruiter/post", "#/nowhere"]
 
     print("\nFloating pill navigation")
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light", reduced_motion="reduce")
@@ -257,7 +257,7 @@ def run(browser):
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        for route in ["#/profile", "#/jobs", "#/referrals", "#/recruiter", "#/recruiter/referrals", "#/recruiter/post"]:
+        for route in ["#/profile", "#/network", "#/company/atlas", "#/jobs", "#/referrals", "#/recruiter", "#/recruiter/referrals", "#/recruiter/post"]:
             page.goto(URL + route)
             page.wait_for_selector("#pill")
             page.wait_for_timeout(50)
@@ -296,6 +296,10 @@ def run(browser):
     check("condensed" not in page.get_attribute("#pill", "class"), "pill relaxes at the top")
     ctx.close()
 
+    network_page(browser)
+    company_page(browser)
+    avatars(browser)
+
     print("\nOther pages still render")
     ctx = browser.new_context(viewport={"width": 1440, "height": 1000})
     page = ctx.new_page()
@@ -307,6 +311,208 @@ def run(browser):
         check(True, f"{route} renders")
     check(not errors, "no page errors on other routes")
     ctx.close()
+
+
+def fresh(browser, route, width=1440, theme="light"):
+    ctx = browser.new_context(viewport={"width": width, "height": 1000}, color_scheme=theme, reduced_motion="reduce")
+    page = ctx.new_page()
+    errors = []
+    page.on("console", lambda m: m.type == "error" and errors.append(m.text))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(URL + route)
+    page.wait_for_selector("#pill")
+    page.wait_for_timeout(150)
+    return ctx, page, errors
+
+
+LIT = "#npStage button.dz-nd[style*='opacity:1']"
+DIM = "#npStage button.dz-nd[style*='opacity:0.12'][style*='pointer-events:none']"
+
+
+def network_page(browser):
+    print("\nNetwork page")
+    ctx, page, errors = fresh(browser, "#/network")
+    check(page.title() == "Network · Avintine", f"title is {page.title()!r}")
+    check(page.inner_text("#h1") == "Who you both know.", "heading")
+    check(page.get_attribute("#pill .pnav .ib[aria-current=page]", "data-tip") == "Profile", "Profile icon stays active in the pill")
+    data = page.evaluate("""() => { const P = Avintine.network.people, n = f => P.filter(p => f.includes(p.rel)).length;
+      return { all: P.length, jordan: n('jb'), you: n('yb'), mutual: n('b'), ind: P.reduce((m, p) => (m[p.industry] = (m[p.industry] || 0) + 1, m), {}) }; }""")
+    for k in ["all", "jordan", "you", "mutual"]:
+        shown = int(page.inner_text(f"[data-count={k}]"))
+        check(shown == data[k], f"tile {k} shows {shown} (data says {data[k]})")
+    check(page.locator("#npStage button.dz-nd").count() == data["all"] and page.locator(LIT).count() == data["all"], f"all {data['all']} dots live at first")
+    check(page.inner_text("#npShown") == f"{data['all']} of {data['all']} shown", "shown label")
+    page.click("[data-act=npscope][data-v=mutual]")
+    check(page.locator(LIT).count() == data["mutual"], "Mutual tile limits the map")
+    page.click("[data-act=npscope][data-v=all]")
+    for ind in ["Fintech", "Health"]:
+        page.click(f"[data-act=npfacet][data-k=ind][data-v='{ind}']")
+        page.wait_for_timeout(50)
+        live, dim = page.locator(LIT).count(), page.locator(DIM).count()
+        check(live == data["ind"][ind] and dim == data["all"] - data["ind"][ind], f"{ind} chip: {live} live, {dim} dimmed and unclickable")
+        check(page.get_attribute(f"[data-act=npfacet][data-v='{ind}']", "aria-pressed") == "true", f"{ind} chip is pressed")
+        page.click(f"[data-act=npfacet][data-k=ind][data-v='{ind}']")
+    page.click("[data-act=npfacet][data-k=ind][data-v=Software]")
+    page.click("[data-act=npfacet][data-k=reg][data-v='Pacific Northwest']")
+    check(page.locator(LIT).count() == page.evaluate("Avintine.network.people.filter(p => p.industry === 'Software' && p.region === 'Pacific Northwest').length"), "industry and region facets combine")
+    check(page.locator("#npStage button.dz-nd").count() == data["all"], "facets dim dots but never remove them")
+    page.click("[data-act=npreset]")
+    check(page.locator(LIT).count() == data["all"] and page.locator("[data-act=npfacet][aria-pressed=true]").count() == 0, "Reset restores all dots and clears facets")
+    order = lambda: page.eval_on_selector_all("#npDir tbody .np-pn > span:not(.av)", "els => els.map(e => e.textContent)")
+    first = order()
+    check(len(first) == 10, f"directory shows 10 rows ({len(first)})")
+    page.click("[data-act=npsort][data-v=name]")
+    by_name = order()
+    check(by_name != first and by_name == sorted(by_name), "Person header sorts by name")
+    page.click("[data-act=npsort][data-v=name]")
+    check(order() == sorted(by_name, reverse=True) or order()[0] > order()[-1], "second click reverses the order")
+    page.click("[data-act=npall]")
+    check(page.locator("#npDir tbody tr").count() == data["all"], "Show all lists everyone")
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    page.click("#npDir tbody .np-pn[data-id=jonas]")
+    page.wait_for_timeout(200)
+    check("Jonas Weber" in page.inner_text("#npSide") and "Ledgerline" in page.inner_text("#npSide"), "directory row updates the side panel")
+    check(page.get_attribute("#npStage [data-nid=jonas]", "aria-pressed") == "true", "and selects the dot")
+    check(page.evaluate("document.getElementById('npMain').getBoundingClientRect().top") < 400, "and scrolls back up to the map")
+    page.click("#npStage [data-nid=isla]")
+    side = page.inner_text("#npSide")
+    check("Isla Murphy" in side and "How you are connected".upper() in side.upper() and "Also at Paper Crane".upper() in side.upper(), "dot click fills the side panel")
+    bad = page.evaluate(OUTSIDE_JS.replace("netStage", "npStage"))
+    check(not bad, "network page: nothing outside the stage" + ("" if not bad else ": " + ", ".join(bad[:4])))
+    page.click("[data-act=npfacet][data-k=ind][data-v=Media]")
+    page.click(f"#pq")
+    page.keyboard.type("maya")
+    page.wait_for_timeout(200)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    check("#/network" in page.url and "Maya Khan" in page.inner_text("#npSide"), "search result selects the person on the network page")
+    check(page.locator("[data-act=npfacet][aria-pressed=true]").count() == 0, "and clears facets")
+    check(not errors, "no console errors on the network page" + (": " + "; ".join(errors) if errors else ""))
+    ctx.close()
+
+    ctx, page, errors = fresh(browser, "#/profile")
+    page.click("#openNet")
+    page.wait_for_selector("#npStage")
+    check("#/network" in page.url, "Open full network on the profile lands on #/network")
+    page.click(".np .back")
+    page.wait_for_selector("#netStage")
+    check("#/profile" in page.url and page.locator("#netStage button.dz-nd").count() == 52, "back button returns to the profile, whose map still works")
+    ctx.close()
+
+
+def company_page(browser):
+    print("\nCompany page")
+    ctx, page, errors = fresh(browser, "#/company")
+    check(page.url.endswith("#/company/atlas"), "#/company redirects to #/company/atlas")
+    check(page.title() == "Atlas · Avintine", f"title is {page.title()!r}")
+    check(page.locator("#pill .pnav .ib[aria-current=page]").count() == 0, "no pill icon is highlighted")
+    stat = lambda k: int(page.inner_text(f"[data-stat={k}]"))
+    check(page.locator("#coPeople li").count() == 12, "12 people")
+    check(stat("verified-employees") == 9, "9 verified employees")
+    check(stat("alumni-mapped") == 20 and page.locator("#cmStage .cm-al").count() == 20, "20 alumni")
+    check(stat("destination-companies") == 11 and page.locator("#cmStage .cm-dest").count() == 11, "11 destinations")
+    check(page.locator("#cmStage .cm-staff").count() == 12, "12 staff dots on the ring")
+    page.click("[data-act=coptab][data-v=verified]")
+    check(page.locator("#coPeople li").count() == 9 and page.locator("#coPeople .co-tag.ok").count() == 9, "Verified tab shows the 9 verified")
+    page.click("[data-act=coptab][data-v=pending]")
+    check(page.locator("#coPeople li").count() == 3 and page.locator("#coPeople .co-tag.ok").count() == 0, "Pending tab shows the 3 pending")
+    page.click("[data-act=coptab][data-v=all]")
+    page.click("#cmStage [data-act=cmdest][data-id=harbor]")
+    panel = page.inner_text("#cmPanel")
+    check("Harbor" in panel and "3 former Atlas people work here now" in panel and page.locator("#cmPanel .cm-row").count() == 3, "Harbor shows its 3 alumni")
+    check(page.get_attribute("#cmStage [data-act=cmdest][data-id=harbor]", "aria-pressed") == "true", "Harbor square is pressed")
+    check("accent" in page.get_attribute("#cmStage .cm-line[data-dest=harbor]", "style"), "Harbor line turns accent")
+    page.click("#cmStage [data-act=cmalum][data-id=amelia]")
+    check("Ledgerline" in page.inner_text("#cmPanel") and page.locator("#cmPanel .cm-row.on").count() == 1, "alumni dot selects that person and their destination")
+    page.click("#cmStage .cm-hub")
+    check("Current team" in page.inner_text("#cmPanel") and page.locator("#cmPanel .cm-row").count() == 12, "hub shows the current team")
+    page.click("[data-act=cmtab][data-v=alumni]")
+    faded = page.eval_on_selector_all("#cmStage .cm-staff", "els => els.every(e => e.style.opacity === '0.1' && e.style.pointerEvents === 'none')")
+    check(faded, "Alumni tab fades the staff group and makes it inert")
+    check(page.eval_on_selector_all("#cmStage .cm-dest", "els => els.every(e => e.style.opacity === '1')"), "destinations stay live on the Alumni tab")
+    page.click("[data-act=cmtab][data-v=team]")
+    check(page.eval_on_selector_all("#cmStage .cm-dest, #cmStage .cm-al", "els => els.every(e => e.style.opacity === '0.1')"), "Current team tab fades the alumni group")
+    page.click("[data-act=cmtab][data-v=all]")
+    for w in [1440, 1100]:
+        page.set_viewport_size({"width": w, "height": 1000})
+        page.wait_for_timeout(100)
+        bad = page.evaluate(OUTSIDE_JS.replace("netStage", "cmStage"))
+        check(not bad, f"{w}px alumni map: nothing outside the stage" + ("" if not bad else ": " + ", ".join(bad[:4])))
+    page.set_viewport_size({"width": 1440, "height": 1000})
+
+    print("\nPost a job from the company page")
+    page.click("[data-act=cpfocus]")
+    check(page.evaluate("document.activeElement.id") == "cp-title", "Post a job focuses the composer title")
+    check(page.is_disabled("#cp-pub"), "Publish is disabled with no title")
+    page.keyboard.type("QA")
+    check(page.is_disabled("#cp-pub"), "still disabled at 2 characters")
+    page.keyboard.type(" Smoke Lead")
+    check(not page.is_disabled("#cp-pub"), "enabled once the title is long enough")
+    page.click("[data-act=cpset][data-k=dept][data-v=Engineering]")
+    page.click("[data-act=cpset][data-k=bonus][data-v='2500']")
+    check(page.input_value("#cp-title") == "QA Smoke Lead", "title survives choosing chips")
+    page.click("#cp-pub")
+    page.wait_for_timeout(150)
+    top = page.inner_text("#coRoles .co-role >> nth=0")
+    check("QA Smoke Lead" in top and "NEW" in top.upper() and "Engineering" in top and "$2,500" in top, "new role is first and marked New")
+    check(page.evaluate("JSON.parse(localStorage.getItem('avintine:v1')).addedJobs.some(j => j.title === 'QA Smoke Lead' && j.company === 'Atlas')"), "saved in avintine:v1 through the shared job store")
+    page.goto(URL + "#/jobs")
+    page.wait_for_selector("#joblist")
+    check("QA Smoke Lead" in page.inner_text("#joblist .item >> nth=0"), "and appears at the top of #/jobs")
+    page.goto(URL + "#/recruiter")
+    page.wait_for_selector("main h1")
+    page.click("[data-act=reset]")
+    page.goto(URL + "#/company/atlas")
+    page.wait_for_selector("#coRoles")
+    check("QA Smoke Lead" not in page.inner_text("#coRoles"), "Reset demo data removes it from the company page")
+    page.goto(URL + "#/jobs")
+    page.wait_for_selector("#joblist")
+    check("QA Smoke Lead" not in page.inner_text("#joblist"), "and from #/jobs")
+
+    print("\nAtlas links and verified chip")
+    page.goto(URL + "#/profile")
+    page.wait_for_selector("#netStage")
+    check(page.locator("#top a.colink[href='#/company/atlas']").count() == 1, "profile role links Atlas to its page")
+    check("Verified at Atlas" in page.inner_text("#top"), "profile shows Verified at Atlas")
+    page.goto(URL + "#/jobs")
+    page.wait_for_selector("#joblist")
+    check(page.locator("#joblist a.colink[href='#/company/atlas']").count() >= 1, "job board links Atlas")
+    page.goto(URL + "#/company/nope")
+    page.wait_for_selector("main h1")
+    check(page.inner_text("main h1") == "Not found", "unknown company shows not found")
+    check(not errors, "no console errors on the company page" + (": " + "; ".join(errors) if errors else ""))
+    ctx.close()
+
+
+def avatars(browser):
+    print("\nIllustrated avatars")
+    ctx, page, errors = fresh(browser, "#/network")
+    same = page.evaluate("Avintine.avatar('Maya Khan', 40) === Avintine.avatar('Maya Khan', 40)")
+    diff = page.evaluate("Avintine.avatar('Maya Khan', 40) !== Avintine.avatar('Tom Okafor', 40)")
+    check(same and diff, "same name gives the identical style, different names differ")
+    check(page.evaluate("Avintine.avatar('Maya Khan', 40).includes('var(--accent)') && !Avintine.avatar('Felix Brandt', 40).includes('var(--accent)')"), "mutual connections get the accent ring, others do not")
+    page.click("[data-act=npall]")
+    styles = page.eval_on_selector_all("#npDir .av", "els => els.map(e => e.getAttribute('style'))")
+    check(len(set(styles)) >= 30, f"{len(set(styles))} distinct avatars across the network")
+    ctx.close()
+    for route in ["#/profile", "#/network", "#/company/atlas", "#/jobs/c1", "#/referrals", "#/recruiter/referrals"]:
+        ctx, page, errors = fresh(browser, route)
+        page.click("#pq")
+        page.wait_for_timeout(100)
+        r = page.evaluate("""() => { const av = [...document.querySelectorAll('.av')];
+          return { n: av.length, visible: av.filter(e => parseFloat(getComputedStyle(e).fontSize) > 0 && getComputedStyle(e).color !== 'rgba(0, 0, 0, 0)').length,
+                   img: av.filter(e => e.style.background.includes('data:image/svg')).length,
+                   old: document.querySelectorAll('.sr-b').length }; }""")
+        check(r["n"] > 0 and r["img"] == r["n"] and r["visible"] == 0 and r["old"] == 0, f"{route}: {r['n']} illustrated avatars, no visible initials")
+        ctx.close()
+
+    print("\nScreenshots for review (qa/shots, not committed)")
+    for theme in ["light", "dark"]:
+        for route, name in [("#/network", "network"), ("#/company/atlas", "company")]:
+            ctx, page, errors = fresh(browser, route, theme=theme)
+            page.screenshot(path=str(SHOTS / f"{name}-{theme}-1440.png"), full_page=True)
+            check(not errors, f"{name} {theme}: saved, no errors")
+            ctx.close()
 
 
 def main():

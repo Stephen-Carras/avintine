@@ -44,7 +44,7 @@
     S.active = r.list.length && !r.suggest ? 0 : -1;
     box.innerHTML = '<div class="sr-t" role="presentation">' + esc(r.title) + "</div>" + (r.list.length ? r.list.map(function (p, i) {
       return '<div class="sr-row" role="option" id="pq-o' + i + '" data-id="' + p.id + '" aria-selected="false">' +
-        '<span class="sr-b' + (p.rel === "b" ? " mut" : "") + '" aria-hidden="true">' + esc(u.ini(p.name)) + "</span>" +
+        u.avatar(p.name, 40, { radius: "30%" }) +
         '<span class="sr-tx"><span class="sr-n">' + esc(p.name) + '</span><span class="sr-m">' + esc(p.role + " at " + p.company + " · " + p.city) + "</span></span>" +
         '<span class="sr-p' + (p.rel === "b" ? " mut" : "") + '">' + esc(REL[p.rel]) + "</span></div>";
     }).join("") : '<p class="sr-empty">No one found. Try a company or a city.</p>');
@@ -86,7 +86,8 @@
   function choose(id) {
     close(true);
     var inp = $("pq"); if (inp) inp.blur();
-    if (/^#\/profile/.test(location.hash)) focusPerson(id);
+    if (/^#\/network/.test(location.hash)) A.netpage.focus(id);
+    else if (/^#\/profile/.test(location.hash)) focusPerson(id);
     else { S.pending = id; location.hash = "#/profile"; }
   }
   (A.mounts = A.mounts || []).push(function () {
