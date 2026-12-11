@@ -17,6 +17,13 @@
     if (a === "refer" && b) return { key: "jobs", role: "member", view: A.views.refer, params: { id: b }, title: "Refer someone" };
     if (a === "referrals") return { key: "referrals", role: "member", view: A.views.referrals, title: "My referrals" };
     if (a === "profile") return { key: "profile", role: "member", view: A.views.profile, title: "Profile" };
+    if (a === "network") return { key: "profile", role: "member", view: A.views.network, title: "Network", wide: true };
+    if (a === "company" && !b) return { redirect: "#/company/atlas" };
+    if (a === "company") {
+      var co = A.company.get(b);
+      return co ? { key: "company", role: "member", view: A.views.company, params: { id: b }, title: co.name, wide: true }
+        : { key: "none", role: "member", view: function () { return A.notFound("That company does not have a page yet."); }, title: "Not found" };
+    }
     if (a === "recruiter" && !b) return { key: "board", role: "recruiter", view: A.views.recruiter, title: "Job board" };
     if (a === "recruiter" && b === "referrals") return { key: "rrefs", role: "recruiter", view: A.views.recruiterReferrals, title: "Referrals" };
     if (a === "recruiter" && b === "post") return { key: "post", role: "recruiter", view: A.views.recruiterPost, title: "Post a job" };
@@ -65,7 +72,7 @@
     var bottom = '<nav class="botnav" aria-label="Main, bottom">' + links + '<span class="bot-sep" aria-hidden="true"></span>' +
       '<a class="ib" href="' + (rec ? "#/jobs" : "#/recruiter") + '" data-tip="' + (rec ? "Member view" : "Recruiter view") + '" aria-label="Switch to ' + (rec ? "Member" : "Recruiter") + ' view">' + A.svg(rec ? "user" : "users", 20) + "</a></nav>";
     var foot = '<footer class="pfoot"><button type="button" class="linkbtn" data-act="reset">Reset demo data</button></footer>';
-    return A.search.backdrop() + header + '<main id="main" tabindex="-1">' + inner + foot + "</main>" + bottom;
+    return A.search.backdrop() + header + '<main id="main" tabindex="-1"' + (rt.wide ? ' class="wide"' : "") + ">" + inner + foot + "</main>" + bottom;
   }
 
   /* Condense the pill while scrolling down; relax it back at the top. */
@@ -125,7 +132,7 @@
   A.actions.theme = function () { A.setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); };
   A.actions.reset = function () {
     A.store.reset(); A.ui.refer = null; A.ui.notice = null; A.ui.jobs.q = ""; A.ui.jobs.mode = "All"; A.ui.jobs.dept = "All"; A.ui.jobs.bonus = false; A.ui.jobs.saved = false;
-    A.ui.my.stage = "All"; A.ui.rr.stage = "All"; A.ui.rr.sel = null; A.ui.rb.status = "All"; A.ui.rb.q = "";
+    A.ui.my.stage = "All"; A.ui.rr.stage = "All"; A.ui.rr.sel = null; A.ui.rb.status = "All"; A.ui.rb.q = ""; A.ui.company.cp = null;
     u.toast("Demo data reset."); A.render();
   };
 
